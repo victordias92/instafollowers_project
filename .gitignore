@@ -1,0 +1,17 @@
+__pycache__/
+*.pyc
+*.pyo
+
+venv/
+.venv/
+
+.env
+.env.*
+
+instafolowers/db.sqlite3
+
+instafont/node_modules/
+instafont/dist/
+
+.vscode/
+.idea/

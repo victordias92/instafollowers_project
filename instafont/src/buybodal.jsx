@@ -1,7 +1,7 @@
 import { useState } from "react";
 import { criarOrder, criarPreference } from "./api.js";
 
-export default function BuyModal({ isOpen, onClose, pkg, price }) {
+export default function BuyModal({ isOpen, onClose, pkg}) {
   const [buyerName, setBuyerName] = useState("");
   const [buyerEmail, setBuyerEmail] = useState("");
   const [instagramLink, setInstagramLink] = useState("");
@@ -25,7 +25,7 @@ export default function BuyModal({ isOpen, onClose, pkg, price }) {
     try {
       const order = await criarOrder({
         package: pkg,
-        price: Number(price),
+        
         buyer_name: buyerName,
         buyer_email: buyerEmail,
         payment_method: paymentMethod,
@@ -66,7 +66,7 @@ export default function BuyModal({ isOpen, onClose, pkg, price }) {
         onClick={(e) => e.stopPropagation()}
       >
         <h2 className="text-xl font-bold mb-4">
-          {pkg} — R${price}
+          {pkg} — R$ {pkg === "Iniciante" ? "0,10" : pkg === "Intermediário" ? "49,00" : pkg === "Influenciador" ? "99,00" : "0,00"}
         </h2>
 
         <form onSubmit={handleSubmit} className="flex flex-col gap-3">

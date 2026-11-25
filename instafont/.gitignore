@@ -22,3 +22,22 @@ dist-ssr
 *.njsproj
 *.sln
 *.sw?
+
+# Python
+__pycache__/
+*.pyc
+
+# Django
+instafolowers/db.sqlite3
+
+# Ambiente
+.env
+.env.*
+
+# Venv
+venv/
+.venv/
+
+# React
+instafont/node_modules/
+instafont/dist/

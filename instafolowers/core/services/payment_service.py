@@ -1,0 +1,36 @@
+from .order_service import OrderService
+from .mercadopago_service import MercadoPagoService
+
+
+class PaymentService:
+
+    @staticmethod
+    def create_preference(data):
+
+        order = OrderService.get_order(
+            data["orderId"]
+        )
+
+        preference_data = {
+            "items": [
+                {
+                    "title": f"Pacote {order.package}",
+                    "quantity": 1,
+                    "unit_price": float(order.price)
+                }
+            ],
+            "external_reference": str(order.id)
+        }
+
+        return MercadoPagoService.create_preference(
+            preference_data
+        )
+
+    @staticmethod
+    def verify_payment(payment_id):
+
+        payment = MercadoPagoService.get_payment(
+            payment_id
+        )
+
+        return payment.get("response", {})

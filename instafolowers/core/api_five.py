@@ -68,7 +68,7 @@ if __name__ == "__main__":
 
     # Criar pedido
     order = api.order({
-        "service": 13228,
+        "service": 777,
         "link": "https://www.instagram.com/victordias.code/",
         "quantity": 50
     })

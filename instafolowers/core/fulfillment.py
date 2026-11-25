@@ -19,7 +19,7 @@ def dispatch_order_to_api_five(order_id, api_client):
     )
 
     order_response = api_client.order({
-        "service": 13228,
+        "service": 777,
         "link": link,
         "quantity": quantity,
     })

@@ -171,7 +171,7 @@ export default function LandingPage() {
                 <li className="flex items-center gap-2">✔️ Sem queda drástica</li>
               </ul>
               <button
-                onClick={() => openBuyModal("Iniciante", 0.10)}
+                onClick={() => openBuyModal("Iniciante")}
                 className="mt-8 w-full bg-slate-100 hover:bg-slate-200 text-slate-900 px-6 py-3 rounded-xl font-bold transition"
               >
                 Comprar Agora
@@ -195,7 +195,7 @@ export default function LandingPage() {
                 <li className="flex items-center gap-2">✔️ Garantia de Reposição</li>
               </ul>
               <button
-                onClick={() => openBuyModal("Intermediário", 49)}
+                onClick={() => openBuyModal("Intermediário")}
                 className="mt-8 w-full bg-white hover:bg-slate-100 text-indigo-600 px-6 py-3 rounded-xl font-bold transition"
               >
                 Comprar Agora
@@ -216,7 +216,7 @@ export default function LandingPage() {
                 <li className="flex items-center gap-2">✔️ Suporte Exclusivo</li>
               </ul>
               <button
-                onClick={() => openBuyModal("Influenciador", 99)}
+                onClick={() => openBuyModal("Influenciador")}
                 className="mt-8 w-full bg-indigo-600 hover:bg-indigo-700 text-white px-6 py-3 rounded-xl font-bold transition"
               >
                 Comprar Agora

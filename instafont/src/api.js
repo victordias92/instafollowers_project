@@ -14,13 +14,13 @@ async function parseResponse(res) {
   return json;
 }
 
-export async function criarOrder({ package: pkg, price, buyer_name, buyer_email, payment_method, link }) {
+export async function criarOrder({ package: pkg,buyer_name, buyer_email, payment_method, link }) {
   const res = await fetch(`${API_BASE}/api/order`, {
     method: "POST",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify({
       package: pkg,
-      price,
+      
       buyer_name,
       buyer_email,
       payment_method,

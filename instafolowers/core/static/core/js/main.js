@@ -13,7 +13,7 @@ const publicKey = "APP_USR-a3995245-ea12-45a6-b64f-9aef32e5848b"; // ajuste para
 const mp = typeof MercadoPago !== 'undefined' ? new MercadoPago(publicKey) : null;
 
 // Abrir modal
-function openBuyModal(pkg, price) {
+function openBuyModal(pkg) {
   selectedPackage = pkg;
   selectedPrice = price;
   if (modalSubtitle) modalSubtitle.textContent = `${pkg} — R$${price} • Preencha os dados para finalizar.`;
@@ -114,7 +114,6 @@ async function submitBuy(e) {
 
   const payload = {
     package: selectedPackage,
-    price: selectedPrice,
     buyer_name,
     buyer_email,
     payment_method,

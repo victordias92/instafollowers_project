@@ -6,6 +6,7 @@ export default defineConfig({
   plugins: [react(), tailwindcss()],
   server: {
     allowedHosts: ["grumpily-staple-endanger.ngrok-free.dev"],
+    host: "0.0.0.0",
     proxy: {
       "/api": {
         target: "http://127.0.0.1:8000",
@@ -18,6 +19,7 @@ export default defineConfig({
     },
   },
   preview: {
+    host: "0.0.0.0",
     proxy: {
       "/api": {
         target: "http://127.0.0.1:8000",
