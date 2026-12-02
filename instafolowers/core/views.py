@@ -18,7 +18,7 @@ from .exceptions import (
 from .fulfillment import dispatch_order_to_api_five
 from .models import Order
 from .serializers import CreateOrderInputSerializer, QuoteInputSerializer
-from .services.api_five_service import ApiFiveService, serialize_service
+from .services.api_five_service import ApiFiveService, serialize_service, sort_for_store
 from .services.helper_service import HelperService
 from .services.order_service import OrderService
 from .services.payment_service import PaymentService
@@ -77,11 +77,16 @@ def five_services(request):
         return JsonResponse({"message": "Plataforma não suportada."}, status=400)
 
     try:
-        services = ApiFiveService.list_services(platform=platform, search=search)
+        services = ApiFiveService.list_services(platform=platform)
     except ApiFiveError as exc:
         return _error_response(exc)
 
-    return JsonResponse({"services": [serialize_service(s) for s in services]})
+    items = sort_for_store([serialize_service(s) for s in services])
+    if search:
+        # A busca usa o nome em português que o cliente vê na loja.
+        term = search.lower()
+        items = [i for i in items if term in i["display_name"].lower()]
+    return JsonResponse({"services": items})
 
 
 @require_GET

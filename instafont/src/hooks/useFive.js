@@ -1,5 +1,5 @@
-import { useCallback, useEffect, useRef, useState } from "react";
-import { fetchBalance, fetchPlatforms, fetchQuote, fetchServices } from "../api.js";
+import { useCallback, useEffect, useState } from "react";
+import { fetchPlatforms, fetchServices } from "../api.js";
 
 function isAbort(err) {
   return err?.name === "AbortError";
@@ -57,60 +57,4 @@ export function useServices(platform) {
   }, [platform]);
 
   return { ...state, reload };
-}
-
-/** Saldo do fornecedor. Atualiza ao montar e sob demanda (ex.: após cada compra). */
-export function useBalance() {
-  const [state, setState] = useState({ visible: false, balance: null, currency: "", loading: true, error: null });
-  const ctrlRef = useRef(null);
-
-  const refresh = useCallback((fresh = true) => {
-    ctrlRef.current?.abort();
-    const ctrl = new AbortController();
-    ctrlRef.current = ctrl;
-    setState((s) => ({ ...s, loading: true, error: null }));
-    fetchBalance({ fresh, signal: ctrl.signal })
-      .then((data) =>
-        setState({
-          visible: !!data.visible,
-          balance: data.balance ?? null,
-          currency: data.currency || "",
-          loading: false,
-          error: null,
-        })
-      )
-      .catch((err) => !isAbort(err) && setState((s) => ({ ...s, loading: false, error: err.message })));
-  }, []);
-
-  useEffect(() => {
-    refresh(true);
-    return () => ctrlRef.current?.abort();
-  }, [refresh]);
-
-  return { ...state, refresh };
-}
-
-/** Cotação calculada no backend, com debounce enquanto o usuário digita a quantidade. */
-export function useQuote(serviceId, quantity, enabled) {
-  const [state, setState] = useState({ quote: null, loading: false, error: null });
-
-  useEffect(() => {
-    if (!enabled || !serviceId || !quantity) {
-      setState({ quote: null, loading: false, error: null });
-      return;
-    }
-    const ctrl = new AbortController();
-    setState((s) => ({ ...s, loading: true, error: null }));
-    const timer = setTimeout(() => {
-      fetchQuote({ serviceId, quantity, signal: ctrl.signal })
-        .then((quote) => setState({ quote, loading: false, error: null }))
-        .catch((err) => !isAbort(err) && setState({ quote: null, loading: false, error: err.message }));
-    }, 350);
-    return () => {
-      clearTimeout(timer);
-      ctrl.abort();
-    };
-  }, [serviceId, quantity, enabled]);
-
-  return state;
 }
