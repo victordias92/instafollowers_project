@@ -1,7 +1,8 @@
 import { useState } from "react";
 import { criarOrder, criarPreference } from "./api.js";
 
-export default function BuyModal({ isOpen, onClose, pkg}) {
+// O `price` é apenas exibido; o valor cobrado é calculado no backend a partir de `pkg`.
+export default function BuyModal({ isOpen, onClose, pkg, title, price, handleLabel }) {
   const [buyerName, setBuyerName] = useState("");
   const [buyerEmail, setBuyerEmail] = useState("");
   const [instagramLink, setInstagramLink] = useState("");
@@ -66,7 +67,7 @@ export default function BuyModal({ isOpen, onClose, pkg}) {
         onClick={(e) => e.stopPropagation()}
       >
         <h2 className="text-xl font-bold mb-4">
-          {pkg} — R$ {pkg === "Iniciante" ? "0,10" : pkg === "Intermediário" ? "49,00" : pkg === "Influenciador" ? "99,00" : "0,00"}
+          {title || pkg}{price ? ` — R$ ${price}` : ""}
         </h2>
 
         <form onSubmit={handleSubmit} className="flex flex-col gap-3">
@@ -88,7 +89,7 @@ export default function BuyModal({ isOpen, onClose, pkg}) {
           />
           <input
             type="text"
-            placeholder="@ do Instagram (ex: seu_perfil)"
+            placeholder={handleLabel || "@ do perfil (ex: seu_perfil)"}
             value={instagramLink}
             onChange={(e) => setInstagramLink(e.target.value)}
             className="border rounded px-3 py-2"
