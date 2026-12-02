@@ -14,7 +14,7 @@ class PaymentService:
         preference_data = {
             "items": [
                 {
-                    "title": f"Pacote {order.package}",
+                    "title": f"{order.service_name or order.package} - {order.quantity or ''} un."[:255],
                     "quantity": 1,
                     "unit_price": float(order.price)
                 }

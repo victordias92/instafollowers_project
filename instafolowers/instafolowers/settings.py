@@ -20,11 +20,16 @@ BASE_DIR = Path(__file__).resolve().parent.parent
 # See https://docs.djangoproject.com/en/6.0/howto/deployment/checklist/
 
 # SECURITY WARNING: keep the secret key used in production secret!
-SECRET_KEY = 'django-insecure-&p*^iss_sacuz6u1b-yz#**2ls%q=cd86&_aa((caxr$g=8g1i'
+# Todas as credenciais vêm de variáveis de ambiente (veja .env.example). Nunca coloque chaves no código.
+DEBUG = os.getenv("DJANGO_DEBUG", "True").lower() == "true"
 
-MERCADO_PAGO_ACCESS_TOKEN = os.environ.get("APP_USR-2176340421959969-051217-30b9e84a841d1ba3292728b462db3528-3396410395")
-# SECURITY WARNING: don't run with debug turned on in production!
-DEBUG = True
+SECRET_KEY = os.getenv("DJANGO_SECRET_KEY", "")
+if not SECRET_KEY:
+    if not DEBUG:
+        raise RuntimeError("Defina DJANGO_SECRET_KEY em produção.")
+    SECRET_KEY = "dev-only-insecure-key-change-me"
+
+MERCADO_PAGO_ACCESS_TOKEN = os.getenv("MP_ACCESS_TOKEN", "")
 
 ALLOWED_HOSTS = ["127.0.0.1",
     "localhost",
@@ -124,3 +129,74 @@ USE_TZ = True
 
 STATIC_URL = '/static/'
 STATICFILES_DIRS = [BASE_DIR / 'core' / 'static']
+
+# ---------------------------------------------------------------- API Five
+API_FIVE_KEY = os.getenv("API_FIVE_KEY", "")
+API_FIVE_URL = os.getenv("API_FIVE_URL", "https://app.fivebbc.com/api/v2")
+API_FIVE_TIMEOUT = float(os.getenv("API_FIVE_TIMEOUT", "15"))
+API_FIVE_SERVICES_CACHE_SECONDS = int(os.getenv("API_FIVE_SERVICES_CACHE_SECONDS", "300"))
+API_FIVE_BALANCE_CACHE_SECONDS = int(os.getenv("API_FIVE_BALANCE_CACHE_SECONDS", "15"))
+# Valor cobrado = (rate / 1000) * quantidade * multiplicador. Use > 1 para margem
+# e/ou conversão de moeda (o rate vem na moeda do saldo do fornecedor).
+API_FIVE_PRICE_MULTIPLIER = os.getenv("API_FIVE_PRICE_MULTIPLIER", "1")
+# Mostra ao público o saldo do fornecedor e o saldo restante após a compra.
+API_FIVE_EXPOSE_BALANCE = os.getenv("API_FIVE_EXPOSE_BALANCE", "True").lower() == "true"
+# Tipos de serviço que o checkout sabe atender (só link + quantidade).
+API_FIVE_SUPPORTED_TYPES = [
+    t.strip() for t in os.getenv("API_FIVE_SUPPORTED_TYPES", "Default").split(",") if t.strip()
+]
+# Plataformas habilitadas. Para expandir, adicione uma entrada: a plataforma é
+# reconhecida pelas palavras-chave na categoria/nome do serviço retornado pela API.
+API_FIVE_PLATFORMS = {
+    "instagram": {
+        "name": "Instagram",
+        "keywords": ["instagram", "insta"],
+        "domains": ["instagram.com", "instagr.am"],
+    },
+    "tiktok": {
+        "name": "TikTok",
+        "keywords": ["tiktok", "tik tok"],
+        "domains": ["tiktok.com"],
+    },
+    "youtube": {
+        "name": "YouTube",
+        "keywords": ["youtube"],
+        "domains": ["youtube.com", "youtu.be"],
+    },
+    "linkedin": {
+        "name": "LinkedIn",
+        "keywords": ["linkedin"],
+        "domains": ["linkedin.com", "lnkd.in"],
+    },
+}
+
+CACHES = {
+    "default": {
+        "BACKEND": "django.core.cache.backends.locmem.LocMemCache",
+        "LOCATION": "instaboost",
+    }
+}
+
+# ---------------------------------------------------------------- Logs estruturados
+LOGGING = {
+    "version": 1,
+    "disable_existing_loggers": False,
+    "formatters": {
+        "structured": {
+            "format": "%(asctime)s level=%(levelname)s logger=%(name)s event=%(message)s %(extra_fields)s",
+        },
+    },
+    "filters": {
+        "extra_fields": {"()": "core.logging_utils.ExtraFieldsFilter"},
+    },
+    "handlers": {
+        "console": {
+            "class": "logging.StreamHandler",
+            "formatter": "structured",
+            "filters": ["extra_fields"],
+        },
+    },
+    "loggers": {
+        "core": {"handlers": ["console"], "level": os.getenv("LOG_LEVEL", "INFO"), "propagate": False},
+    },
+}

@@ -1,7 +1,8 @@
 import requests
+import os
 import uuid
 
-ACCESS_TOKEN = "APP_USR-2176340421959969-051217-30b9e84a841d1ba3292728b462db3528-3396410395"  # seu token de produção ou sandbox
+ACCESS_TOKEN = os.getenv("MP_ACCESS_TOKEN")  # nunca coloque o token no código
 
 url = "https://api.mercadopago.com/v1/orders"
 
