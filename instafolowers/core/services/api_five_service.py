@@ -22,7 +22,8 @@ from ..exceptions import (
     OrderValidationError,
     ServiceNotFoundError,
 )
-from .platform_catalog import detect_platform
+from .platform_catalog import detect_platform, get_platforms
+from .service_naming import KIND_ORDER, humanize
 
 logger = logging.getLogger("core.api_five")
 
@@ -136,6 +137,21 @@ class ApiFiveService:
             )
         return quantity
 
+    @staticmethod
+    def package_quantities(service: FiveServiceDTO) -> list[int]:
+        """Pacotes oferecidos na loja: as faixas configuradas que cabem no min/max do serviço."""
+        tiers = sorted(int(t) for t in _setting("API_FIVE_PACKAGE_TIERS", [100, 500, 1000, 2500, 5000, 10000]))
+        quantities = [t for t in tiers if service.min <= t <= service.max]
+        return quantities or [service.min]
+
+    @classmethod
+    def validate_package_quantity(cls, service: FiveServiceDTO, quantity) -> int:
+        """Na loja só se compra um dos pacotes exibidos (regra de negócio)."""
+        quantity = cls.validate_quantity(service, quantity)
+        if quantity not in cls.package_quantities(service):
+            raise OrderValidationError({"quantity": "Escolha um dos pacotes disponíveis."})
+        return quantity
+
     @classmethod
     def quote(cls, service_id: int, quantity, fresh_balance: bool = False) -> QuoteDTO:
         service = cls.get_service(service_id)
@@ -205,16 +221,28 @@ class ApiFiveService:
 
 
 def serialize_service(service: FiveServiceDTO) -> dict:
-    """Formato público de um serviço. Expõe o preço de venda, não o custo do fornecedor."""
+    """Formato público, pensado para a loja: nome comercial, pacotes e valor final.
+
+    Não expõe rate, custo, min/max, categoria nem tipo técnico. O `service_id` vai no
+    payload só para identificar a compra; a interface não o exibe.
+    """
+    platform_name = get_platforms().get(service.platform, {}).get("name", service.platform or "")
+    naming = humanize(service.name, platform_name, service.category)
     return {
         "service_id": service.service_id,
-        "name": service.name,
-        "category": service.category,
-        "type": service.type,
         "platform": service.platform,
-        "rate": str(ApiFiveService.sale_rate(service)),
-        "min": service.min,
-        "max": service.max,
-        "refill": service.refill,
-        "cancel": service.cancel,
+        **naming,
+        "packages": [
+            {"quantity": q, "price": str(ApiFiveService.calculate_amount(service, q))}
+            for q in ApiFiveService.package_quantities(service)
+        ],
     }
+
+
+def sort_for_store(items: list[dict]) -> list[dict]:
+    """Agrupa por tipo (seguidores, curtidas...) e, dentro do tipo, do menor para o maior preço."""
+    def key(item):
+        kind_index = KIND_ORDER.index(item["kind"]) if item["kind"] in KIND_ORDER else len(KIND_ORDER)
+        return (kind_index, float(item["packages"][0]["price"]), item["display_name"])
+
+    return sorted(items, key=key)

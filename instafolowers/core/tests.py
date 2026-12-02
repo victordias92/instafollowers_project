@@ -131,3 +131,44 @@ class CreateOrderViewTests(TestCase):
 
     def test_manual_dispatch_requires_staff(self):
         self.assertEqual(self.client.post("/api/emitir_ordem_api_five/1/").status_code, 403)
+
+
+class ServiceNamingTests(TestCase):
+    def test_examples(self):
+        from .services.service_naming import humanize
+
+        cases = {
+            ("Instagram Followers [Fast] / 1000", "Instagram"): "Seguidores para Instagram - Entrega Rápida",
+            ("YouTube Subscribers | Premium", "YouTube"): "Inscritos para YouTube - Premium",
+            ("TikTok Followers / Real Users", "TikTok"): "Seguidores para TikTok - Usuários Reais",
+            ("LinkedIn Followers [HQ]", "LinkedIn"): "Seguidores para LinkedIn - Alta Qualidade",
+        }
+        for (raw, platform), expected in cases.items():
+            self.assertEqual(humanize(raw, platform)["display_name"], expected)
+
+
+@override_settings(API_FIVE_PRICE_MULTIPLIER="1", API_FIVE_PACKAGE_TIERS=[100, 500, 1000, 2500, 5000, 10000])
+class StoreOutputTests(TestCase):
+    def setUp(self):
+        cache.clear()
+        patcher = mock.patch.object(ApiFiveService, "client_class", FakeClient)
+        patcher.start()
+        self.addCleanup(patcher.stop)
+
+    def test_services_endpoint_hides_technical_fields(self):
+        data = self.client.get("/api/five/services?platform=instagram").json()["services"]
+        self.assertEqual(len(data), 1)
+        item = data[0]
+        for field in ("rate", "min", "max", "category", "type", "name"):
+            self.assertNotIn(field, item)
+        self.assertTrue(item["display_name"].startswith("Seguidores para Instagram"))
+        self.assertIn({"quantity": 1000, "price": "2.50"}, item["packages"])
+
+    def test_order_rejects_quantity_outside_packages(self):
+        payload = {
+            "service_id": 101, "quantity": 1234, "link": "https://www.instagram.com/perfil",
+            "buyer_name": "Ana", "buyer_email": "ana@exemplo.com", "payment_method": "pix",
+        }
+        response = self.client.post("/api/order", data=json.dumps(payload), content_type="application/json")
+        self.assertEqual(response.status_code, 400)
+        self.assertIn("quantity", response.json()["errors"])

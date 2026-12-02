@@ -62,18 +62,6 @@ export function fetchServices(platform, signal) {
   return request(`/api/five/services?platform=${encodeURIComponent(platform)}`, { signal });
 }
 
-export function fetchBalance({ fresh = false, signal } = {}) {
-  return request(`/api/five/balance${fresh ? "?fresh=1" : ""}`, { signal });
-}
-
-export function fetchQuote({ serviceId, quantity, signal }) {
-  return request("/api/five/quote", {
-    method: "POST",
-    body: { service_id: serviceId, quantity },
-    signal,
-  });
-}
-
 // ------------------------------------------------------------ Pedidos e pagamento
 
 export function criarOrder({ serviceId, quantity, link, buyerName, buyerEmail, paymentMethod }) {

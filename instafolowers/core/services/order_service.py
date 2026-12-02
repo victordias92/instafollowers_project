@@ -22,7 +22,7 @@ class OrderService:
           5. Salva o pedido com um snapshot dos dados do serviço.
         """
         service = ApiFiveService.get_service(data["service_id"])
-        quantity = ApiFiveService.validate_quantity(service, data["quantity"])
+        quantity = ApiFiveService.validate_package_quantity(service, data["quantity"])
 
         if not is_link_allowed(service.platform, data["link"]):
             logger.info(

@@ -139,8 +139,13 @@ API_FIVE_BALANCE_CACHE_SECONDS = int(os.getenv("API_FIVE_BALANCE_CACHE_SECONDS",
 # Valor cobrado = (rate / 1000) * quantidade * multiplicador. Use > 1 para margem
 # e/ou conversão de moeda (o rate vem na moeda do saldo do fornecedor).
 API_FIVE_PRICE_MULTIPLIER = os.getenv("API_FIVE_PRICE_MULTIPLIER", "1")
-# Mostra ao público o saldo do fornecedor e o saldo restante após a compra.
-API_FIVE_EXPOSE_BALANCE = os.getenv("API_FIVE_EXPOSE_BALANCE", "True").lower() == "true"
+# Saldo do fornecedor é dado administrativo: fica oculto da loja por padrão.
+# A checagem de saldo continua acontecendo no backend em toda compra.
+API_FIVE_EXPOSE_BALANCE = os.getenv("API_FIVE_EXPOSE_BALANCE", "False").lower() == "true"
+# Pacotes exibidos na loja (quantidades). Cada serviço mostra os que cabem no seu min/max.
+API_FIVE_PACKAGE_TIERS = [
+    int(t) for t in os.getenv("API_FIVE_PACKAGE_TIERS", "100,500,1000,2500,5000,10000").split(",") if t.strip()
+]
 # Tipos de serviço que o checkout sabe atender (só link + quantidade).
 API_FIVE_SUPPORTED_TYPES = [
     t.strip() for t in os.getenv("API_FIVE_SUPPORTED_TYPES", "Default").split(",") if t.strip()
