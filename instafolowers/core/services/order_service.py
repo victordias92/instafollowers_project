@@ -1,25 +1,65 @@
-from ..models import Order
+import logging
 
-PACKAGES = {
-    "Iniciante": 0.10,
-    "Intermediário": 49,
-    "Influenciador": 99
-}
+from ..exceptions import OrderValidationError
+from ..models import Order
+from .api_five_service import ApiFiveService
+from .platform_catalog import is_link_allowed
+
+logger = logging.getLogger("core.orders")
 
 
 class OrderService:
 
     @staticmethod
-    def create_order(data):
+    def create_order(data: dict) -> Order:
+        """Cria um pedido a partir de dados JÁ validados pelo CreateOrderInputSerializer.
 
-        return Order.objects.create(
-            package=data.get("package"),
-            price=PACKAGES.get(data.get("package")),
-            buyer_name=data.get("buyer_name"),
-            buyer_email=data.get("buyer_email"),
-            payment_method=data.get("payment_method"),
-            link=data.get("link"),
+        Fluxo:
+          1. Busca o serviço na lista atual da API Five (Service ID nunca é fixo).
+          2. Valida quantidade (min/max do serviço) e link (domínio da plataforma).
+          3. Calcula custo e valor no backend.
+          4. Consulta o saldo em tempo real e bloqueia se for insuficiente.
+          5. Salva o pedido com um snapshot dos dados do serviço.
+        """
+        service = ApiFiveService.get_service(data["service_id"])
+        quantity = ApiFiveService.validate_quantity(service, data["quantity"])
+
+        if not is_link_allowed(service.platform, data["link"]):
+            logger.info(
+                "orders.validation_failed",
+                extra={"field": "link", "platform": service.platform, "service_id": service.service_id},
+            )
+            raise OrderValidationError({"link": f"Informe um link válido do {service.platform.capitalize()}."})
+
+        cost = ApiFiveService.calculate_cost(service, quantity)
+        amount = ApiFiveService.calculate_amount(service, quantity)
+        ApiFiveService.ensure_balance(cost)
+
+        order = Order.objects.create(
+            buyer_name=data["buyer_name"],
+            buyer_email=data["buyer_email"],
+            payment_method=data["payment_method"],
+            link=data["link"],
+            platform=service.platform,
+            service_id=service.service_id,
+            service_name=service.name[:255],
+            package=service.name[:100],
+            quantity=quantity,
+            service_rate=service.rate,
+            provider_cost=cost,
+            price=amount,
         )
+        logger.info(
+            "orders.created",
+            extra={
+                "order_id": order.id,
+                "service_id": service.service_id,
+                "platform": service.platform,
+                "quantity": quantity,
+                "amount": str(amount),
+            },
+        )
+        return order
 
     @staticmethod
     def get_order(order_id):

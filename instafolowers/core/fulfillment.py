@@ -1,32 +1,47 @@
+"""Envio de pedidos pagos ao fornecedor (API Five).
+
+Usa exclusivamente o Service ID e a quantidade salvos no pedido, que vieram da API Five
+no momento da compra. Não há mapa de pacotes nem Service ID fixo.
+"""
+
+import logging
+
+from django.utils import timezone
+
+from .exceptions import ApiFiveError, InsufficientBalanceError, OrderValidationError, ServiceNotFoundError
 from .models import Order
-from .packages import PACKAGE_SERVICE_MAP, PACKAGE_QUANTITY_MAP
+from .services.api_five_service import ApiFiveService
+
+logger = logging.getLogger("core.fulfillment")
 
 
-def dispatch_order_to_api_five(order_id, api_client):
+def dispatch_order_to_api_five(order_id: int) -> Order:
+    """Envia o pedido ao fornecedor de forma idempotente e registra o resultado no próprio pedido."""
     order = Order.objects.get(id=order_id)
-    link = (order.link or "").strip()
-    if not link:
-        raise ValueError("Link do Instagram ausente no pedido")
 
-    service_id = PACKAGE_SERVICE_MAP.get(order.package)
-    if not service_id:
-        raise ValueError(f"Pacote não mapeado para API Five: {order.package}")
+    if order.fulfillment_status == Order.FULFILLMENT_SENT and order.provider_order_id:
+        logger.info("fulfillment.already_sent", extra={"order_id": order.id})
+        return order
 
-    quantity = PACKAGE_QUANTITY_MAP.get(service_id, 1)
-    print(
-        f"Emitindo ordem API Five: order={order_id}, "
-        f"package={order.package}, qty={quantity}, link={link}"
+    try:
+        result = ApiFiveService.send_order(order)
+    except (ApiFiveError, InsufficientBalanceError, OrderValidationError, ServiceNotFoundError) as exc:
+        order.fulfillment_status = Order.FULFILLMENT_FAILED
+        order.fulfillment_error = f"{type(exc).__name__}: {getattr(exc, 'detail', '') or exc}"[:2000]
+        order.updated_at = timezone.now()
+        order.save(update_fields=["fulfillment_status", "fulfillment_error", "updated_at"])
+        logger.error(
+            "fulfillment.failed",
+            extra={"order_id": order.id, "error": type(exc).__name__},
+        )
+        return order
+
+    order.provider_order_id = result.provider_order_id
+    order.order_id = result.provider_order_id
+    order.fulfillment_status = Order.FULFILLMENT_SENT
+    order.fulfillment_error = None
+    order.updated_at = timezone.now()
+    order.save(
+        update_fields=["provider_order_id", "order_id", "fulfillment_status", "fulfillment_error", "updated_at"]
     )
-
-    order_response = api_client.order({
-        "service": 777,
-        "link": link,
-        "quantity": quantity,
-    })
-
-    if not order_response:
-        raise RuntimeError("API Five não retornou resposta")
-    if order_response.get("error"):
-        raise RuntimeError(f"API Five erro: {order_response['error']}")
-
-    return order_response
+    return order

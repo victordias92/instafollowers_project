@@ -1,8 +1,7 @@
 import { useState } from "react";
-import BuyModal from "./buybodal";
-import PlatformTabs from "./components/PlatformTabs.jsx";
+import PurchaseSection from "./components/purchase/PurchaseSection.jsx";
 import PlatformIcon from "./components/PlatformIcon.jsx";
-import { PLATFORMS } from "./data/platforms.js";
+import { DECORATIVE_PLATFORMS as PLATFORMS, getTheme } from "./data/platforms.js";
 
 const BENEFITS = [
   { icon: "🤝", title: "Mais Credibilidade", text: "Usuários e marcas confiam mais em perfis que já possuem uma base sólida de seguidores." },
@@ -30,14 +29,14 @@ const TESTIMONIALS = [
     name: "Gabriela Costa",
     handle: "@gabicosta_beauty",
     platform: "instagram",
-    text: "Como influenciadora de beleza, as marcas nem respondiam meus e-mails. Depois que mudei o patamar do meu perfil com o plano Influenciador, fechei parcerias!",
+    text: "Como influenciadora de beleza, as marcas nem respondiam meus e-mails. Depois que mudei o patamar do meu perfil, fechei parcerias!",
   },
 ];
 
 const FAQ = [
   { q: "Vocês precisam da minha senha?", a: "Nunca. Precisamos apenas do seu nome de usuário (@) ou do link público do perfil para realizar o envio com segurança." },
   { q: "Em quanto tempo recebo?", a: "A entrega começa em minutos após a confirmação do pagamento e é feita de forma gradual para parecer natural." },
-  { q: "Quais redes vocês atendem?", a: "Instagram já está disponível. YouTube, TikTok e LinkedIn estão chegando — os planos aparecem na aba de cada rede." },
+  { q: "Quais redes vocês atendem?", a: "Instagram, TikTok, YouTube e LinkedIn. Os serviços e preços são atualizados em tempo real direto do nosso fornecedor." },
   { q: "Quais formas de pagamento?", a: "Pix e cartão de crédito, processados com segurança pelo Mercado Pago." },
 ];
 
@@ -50,15 +49,7 @@ const FLOATING = [
 ];
 
 export default function LandingPage() {
-  const [modalOpen, setModalOpen] = useState(false);
-  const [selected, setSelected] = useState(null);
   const [activePlatform, setActivePlatform] = useState("instagram");
-
-  function openBuyModal(plan, platform) {
-    if (!plan.available) return;
-    setSelected({ plan, platform });
-    setModalOpen(true);
-  }
 
   function goToPlatform(key) {
     setActivePlatform(key);
@@ -165,15 +156,13 @@ export default function LandingPage() {
                 className="group flex items-center gap-3 rounded-2xl p-4 text-left transition hover:bg-slate-50"
               >
                 <span
-                  className={`flex h-12 w-12 shrink-0 items-center justify-center rounded-xl bg-linear-to-br ${p.theme.gradient} text-white shadow-md transition group-hover:scale-105`}
+                  className={`flex h-12 w-12 shrink-0 items-center justify-center rounded-xl bg-linear-to-br ${getTheme(p.key).gradient} text-white shadow-md transition group-hover:scale-105`}
                 >
                   <PlatformIcon platform={p.key} className="w-6 h-6" />
                 </span>
                 <span>
                   <span className="block font-bold text-slate-900">{p.name}</span>
-                  <span className="block text-xs text-slate-500">
-                    {p.plans.some((pl) => pl.available) ? "Disponível" : "Em breve"}
-                  </span>
+                  <span className="block text-xs text-slate-500">Ver serviços</span>
                 </span>
               </button>
             ))}
@@ -206,8 +195,8 @@ export default function LandingPage() {
         </div>
       </section>
 
-      {/* Planos com abas por rede social */}
-      <PlatformTabs active={activePlatform} onChange={setActivePlatform} onBuy={openBuyModal} />
+      {/* Compra: plataformas e serviços vindos da API Five (via backend) */}
+      <PurchaseSection active={activePlatform} onChange={setActivePlatform} />
 
       {/* Depoimentos */}
       <section id="depoimentos" className="py-24 bg-white">
@@ -297,14 +286,7 @@ export default function LandingPage() {
         </div>
       </footer>
 
-      <BuyModal
-        isOpen={modalOpen}
-        onClose={() => setModalOpen(false)}
-        pkg={selected?.plan.id}
-        title={selected ? `${selected.platform.name} · ${selected.plan.amount} ${selected.plan.unit}` : ""}
-        price={selected?.plan.price}
-        handleLabel={selected?.platform.handleLabel}
-      />
+
     </div>
   );
 }

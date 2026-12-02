@@ -15,3 +15,5 @@ instafont/dist/
 
 .vscode/
 .idea/
+!.env.example
+
