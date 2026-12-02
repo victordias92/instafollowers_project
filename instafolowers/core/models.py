@@ -31,6 +31,10 @@ class Order(models.Model):
     quantity = models.PositiveIntegerField(blank=True, null=True)
     service_rate = models.DecimalField(max_digits=12, decimal_places=4, blank=True, null=True)
     provider_cost = models.DecimalField(max_digits=12, decimal_places=4, blank=True, null=True)
+    # Precificação aplicada (auditoria de margem; ver core/services/pricing.py)
+    pricing_tier = models.CharField(max_length=30, blank=True, default="")
+    markup_percent = models.DecimalField(max_digits=6, decimal_places=2, blank=True, null=True)
+    cost_brl = models.DecimalField(max_digits=10, decimal_places=2, blank=True, null=True)
 
     # Pagamento
     payment_status = models.CharField(max_length=50, default="pending")  # pending, paid, failed
