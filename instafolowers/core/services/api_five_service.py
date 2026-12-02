@@ -3,12 +3,12 @@
 - `services` da API é a ÚNICA fonte de serviços (sem IDs fixos, sem listas manuais).
 - Preço e consumo de saldo são calculados aqui, nunca no frontend:
       custo  = (rate / 1000) * quantidade                 -> consumo de saldo no fornecedor
-      valor  = custo * API_FIVE_PRICE_MULTIPLIER          -> valor cobrado do cliente
+      valor  = PricingPolicy (markup por nível de qualidade, ver pricing.py)
 - Respostas são cacheadas por pouco tempo para não sobrecarregar o fornecedor.
 """
 
 import logging
-from decimal import ROUND_HALF_UP, ROUND_UP, Decimal
+from decimal import ROUND_UP, Decimal
 
 from django.conf import settings
 from django.core.cache import cache
@@ -23,6 +23,7 @@ from ..exceptions import (
     ServiceNotFoundError,
 )
 from .platform_catalog import detect_platform, get_platforms
+from .pricing import PriceBreakdown, PricingPolicy
 from .service_naming import KIND_ORDER, humanize
 
 logger = logging.getLogger("core.api_five")
@@ -110,20 +111,18 @@ class ApiFiveService:
 
     # ------------------------------------------------------------------ preço
     @staticmethod
-    def sale_rate(service: FiveServiceDTO) -> Decimal:
-        """Preço exibido por 1000 unidades (já com o multiplicador de venda)."""
-        multiplier = Decimal(str(_setting("API_FIVE_PRICE_MULTIPLIER", "1")))
-        return (service.rate * multiplier).quantize(Decimal("0.01"), rounding=ROUND_HALF_UP)
+    def calculate_cost(service: FiveServiceDTO, quantity: int) -> Decimal:
+        """Consumo de saldo no fornecedor (moeda da API Five)."""
+        return (service.rate / Decimal(1000) * quantity).quantize(Decimal("0.0001"), rounding=ROUND_UP)
 
     @staticmethod
-    def calculate_cost(service: FiveServiceDTO, quantity: int) -> Decimal:
-        return (service.rate / Decimal(1000) * quantity).quantize(Decimal("0.0001"), rounding=ROUND_UP)
+    def price_breakdown(service: FiveServiceDTO, quantity: int) -> PriceBreakdown:
+        return PricingPolicy.from_settings().price(service, quantity)
 
     @classmethod
     def calculate_amount(cls, service: FiveServiceDTO, quantity: int) -> Decimal:
-        multiplier = Decimal(str(_setting("API_FIVE_PRICE_MULTIPLIER", "1")))
-        amount = (service.rate / Decimal(1000) * quantity * multiplier).quantize(Decimal("0.01"), rounding=ROUND_UP)
-        return max(amount, Decimal("0.01"))
+        """Valor final cobrado do cliente, em reais."""
+        return cls.price_breakdown(service, quantity).price
 
     @staticmethod
     def validate_quantity(service: FiveServiceDTO, quantity) -> int:
@@ -226,6 +225,7 @@ def serialize_service(service: FiveServiceDTO) -> dict:
     Não expõe rate, custo, min/max, categoria nem tipo técnico. O `service_id` vai no
     payload só para identificar a compra; a interface não o exibe.
     """
+    policy = PricingPolicy.from_settings()
     platform_name = get_platforms().get(service.platform, {}).get("name", service.platform or "")
     naming = humanize(service.name, platform_name, service.category)
     return {
@@ -233,7 +233,7 @@ def serialize_service(service: FiveServiceDTO) -> dict:
         "platform": service.platform,
         **naming,
         "packages": [
-            {"quantity": q, "price": str(ApiFiveService.calculate_amount(service, q))}
+            {"quantity": q, "price": str(policy.price(service, q).price)}
             for q in ApiFiveService.package_quantities(service)
         ],
     }

@@ -136,9 +136,40 @@ API_FIVE_URL = os.getenv("API_FIVE_URL", "https://app.fivebbc.com/api/v2")
 API_FIVE_TIMEOUT = float(os.getenv("API_FIVE_TIMEOUT", "15"))
 API_FIVE_SERVICES_CACHE_SECONDS = int(os.getenv("API_FIVE_SERVICES_CACHE_SECONDS", "300"))
 API_FIVE_BALANCE_CACHE_SECONDS = int(os.getenv("API_FIVE_BALANCE_CACHE_SECONDS", "15"))
-# Valor cobrado = (rate / 1000) * quantidade * multiplicador. Use > 1 para margem
-# e/ou conversão de moeda (o rate vem na moeda do saldo do fornecedor).
-API_FIVE_PRICE_MULTIPLIER = os.getenv("API_FIVE_PRICE_MULTIPLIER", "1")
+# Política de preço de venda. Explicação completa em core/services/pricing.py e docs/precificacao.md.
+# preço = custo × fx_rate × (1 + markup% do nível) -> mínimo -> final ",90"
+API_FIVE_PRICING = {
+    # Câmbio da moeda do saldo da API Five para reais (1 se o saldo já for em BRL).
+    "fx_rate": os.getenv("API_FIVE_FX_RATE", "1"),
+    # Valor mínimo de qualquer pedido, em reais.
+    "min_order_price": os.getenv("API_FIVE_MIN_ORDER_PRICE", "4.90"),
+    # Final psicológico do preço (",90"). Deixe vazio para desligar.
+    "price_ending": os.getenv("API_FIVE_PRICE_ENDING", "0.90"),
+    # Nível usado quando nenhum outro casar.
+    "default_tier": "standard",
+    # Avaliados em ordem: vale o primeiro que casar.
+    "tiers": [
+        {
+            "key": "premium",
+            "label": "Premium",
+            "markup_percent": os.getenv("API_FIVE_MARKUP_PREMIUM", "100"),
+            # Palavras no nome/categoria do serviço (API Five) que indicam alta qualidade.
+            "keywords": [
+                "premium", "vip", "hq", "high quality", "real", "real users", "real accounts",
+                "brazil", "brazilian", "brasil", "organic", "targeted", "non drop", "no drop",
+                "lifetime", "guaranteed",
+            ],
+            # Serviço com reposição (refill=true na API) também é tratado como premium.
+            "match_refill": True,
+        },
+        {
+            "key": "standard",
+            "label": "Padrão",
+            "markup_percent": os.getenv("API_FIVE_MARKUP_STANDARD", "75"),
+            "keywords": [],
+        },
+    ],
+}
 # Saldo do fornecedor é dado administrativo: fica oculto da loja por padrão.
 # A checagem de saldo continua acontecendo no backend em toda compra.
 API_FIVE_EXPOSE_BALANCE = os.getenv("API_FIVE_EXPOSE_BALANCE", "False").lower() == "true"

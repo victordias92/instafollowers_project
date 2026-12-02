@@ -17,7 +17,7 @@ class OrderService:
         Fluxo:
           1. Busca o serviço na lista atual da API Five (Service ID nunca é fixo).
           2. Valida quantidade (min/max do serviço) e link (domínio da plataforma).
-          3. Calcula custo e valor no backend.
+          3. Calcula custo e valor no backend (PricingPolicy: markup por nível de qualidade).
           4. Consulta o saldo em tempo real e bloqueia se for insuficiente.
           5. Salva o pedido com um snapshot dos dados do serviço.
         """
@@ -31,9 +31,8 @@ class OrderService:
             )
             raise OrderValidationError({"link": f"Informe um link válido do {service.platform.capitalize()}."})
 
-        cost = ApiFiveService.calculate_cost(service, quantity)
-        amount = ApiFiveService.calculate_amount(service, quantity)
-        ApiFiveService.ensure_balance(cost)
+        pricing = ApiFiveService.price_breakdown(service, quantity)
+        ApiFiveService.ensure_balance(pricing.provider_cost)
 
         order = Order.objects.create(
             buyer_name=data["buyer_name"],
@@ -46,8 +45,11 @@ class OrderService:
             package=service.name[:100],
             quantity=quantity,
             service_rate=service.rate,
-            provider_cost=cost,
-            price=amount,
+            provider_cost=pricing.provider_cost,
+            cost_brl=pricing.cost_brl,
+            pricing_tier=pricing.tier,
+            markup_percent=pricing.markup_percent,
+            price=pricing.price,
         )
         logger.info(
             "orders.created",
@@ -56,7 +58,8 @@ class OrderService:
                 "service_id": service.service_id,
                 "platform": service.platform,
                 "quantity": quantity,
-                "amount": str(amount),
+                "amount": str(pricing.price),
+                "pricing_tier": pricing.tier,
             },
         )
         return order

@@ -9,6 +9,18 @@ from .exceptions import InsufficientBalanceError, OrderValidationError
 from .models import Order
 from .services.api_five_service import ApiFiveService
 
+# Política de preço previsível para os testes (sem mínimo e sem final ",90").
+TEST_PRICING = {
+    "fx_rate": "1",
+    "min_order_price": "0",
+    "price_ending": "",
+    "default_tier": "standard",
+    "tiers": [
+        {"key": "premium", "markup_percent": "100", "keywords": ["premium", "hq", "real"], "match_refill": True},
+        {"key": "standard", "markup_percent": "75", "keywords": []},
+    ],
+}
+
 # Resposta simulada de `action=services` (formato real da API Five).
 FAKE_SERVICES = [
     {"service": 101, "name": "Instagram Followers [Real]", "category": "Instagram Followers",
@@ -42,7 +54,7 @@ class FakeClient:
         return {"order": 98765}
 
 
-@override_settings(API_FIVE_PRICE_MULTIPLIER="1", API_FIVE_EXPOSE_BALANCE=True)
+@override_settings(API_FIVE_PRICING=TEST_PRICING, API_FIVE_EXPOSE_BALANCE=True)
 class ApiFiveServiceTests(TestCase):
     def setUp(self):
         cache.clear()
@@ -59,12 +71,13 @@ class ApiFiveServiceTests(TestCase):
 
     def test_price_formula(self):
         service = ApiFiveService.get_service(101)
-        self.assertEqual(ApiFiveService.calculate_amount(service, 1000), Decimal("2.50"))
+        # Serviço 101 tem refill -> nível premium (100%): custo 2,50 -> preço 5,00
+        self.assertEqual(ApiFiveService.calculate_amount(service, 1000), Decimal("5.00"))
         self.assertEqual(ApiFiveService.calculate_cost(service, 50), Decimal("0.1250"))
 
     def test_quote_reports_balance_after(self):
         quote = ApiFiveService.quote(101, 2000)
-        self.assertEqual(quote.amount, Decimal("5.00"))
+        self.assertEqual(quote.amount, Decimal("10.00"))
         self.assertEqual(quote.balance_after, Decimal("5.0000"))
         self.assertTrue(quote.sufficient)
 
@@ -78,7 +91,7 @@ class ApiFiveServiceTests(TestCase):
             ApiFiveService.ensure_balance(Decimal("2"))
 
 
-@override_settings(API_FIVE_PRICE_MULTIPLIER="1")
+@override_settings(API_FIVE_PRICING=TEST_PRICING)
 class CreateOrderViewTests(TestCase):
     def setUp(self):
         cache.clear()
@@ -101,7 +114,9 @@ class CreateOrderViewTests(TestCase):
         self.assertEqual(response.status_code, 201)
         order = Order.objects.get(id=response.json()["orderId"])
         self.assertEqual(order.service_id, 101)
-        self.assertEqual(order.price, Decimal("2.50"))
+        self.assertEqual(order.price, Decimal("5.00"))
+        self.assertEqual(order.pricing_tier, "premium")
+        self.assertEqual(order.markup_percent, Decimal("100"))
         self.assertEqual(order.buyer_name, "Ana bSilva/b")
         self.assertEqual(order.buyer_email, "ana@exemplo.com")
 
@@ -147,7 +162,7 @@ class ServiceNamingTests(TestCase):
             self.assertEqual(humanize(raw, platform)["display_name"], expected)
 
 
-@override_settings(API_FIVE_PRICE_MULTIPLIER="1", API_FIVE_PACKAGE_TIERS=[100, 500, 1000, 2500, 5000, 10000])
+@override_settings(API_FIVE_PRICING=TEST_PRICING, API_FIVE_PACKAGE_TIERS=[100, 500, 1000, 2500, 5000, 10000])
 class StoreOutputTests(TestCase):
     def setUp(self):
         cache.clear()
@@ -162,7 +177,7 @@ class StoreOutputTests(TestCase):
         for field in ("rate", "min", "max", "category", "type", "name"):
             self.assertNotIn(field, item)
         self.assertTrue(item["display_name"].startswith("Seguidores para Instagram"))
-        self.assertIn({"quantity": 1000, "price": "2.50"}, item["packages"])
+        self.assertIn({"quantity": 1000, "price": "5.00"}, item["packages"])
 
     def test_order_rejects_quantity_outside_packages(self):
         payload = {
@@ -172,3 +187,56 @@ class StoreOutputTests(TestCase):
         response = self.client.post("/api/order", data=json.dumps(payload), content_type="application/json")
         self.assertEqual(response.status_code, 400)
         self.assertIn("quantity", response.json()["errors"])
+
+
+class PricingPolicyTests(TestCase):
+    """Regras de margem: premium 100%, padrão 75%, mínimo e final ",90"."""
+
+    def _service(self, name="Instagram Followers", refill=False, rate="10"):
+        from .dtos import FiveServiceDTO
+
+        return FiveServiceDTO(
+            service_id=1, name=name, category="Instagram", type="Default", rate=Decimal(rate),
+            min=10, max=100000, refill=refill, cancel=False, platform="instagram",
+        )
+
+    def _policy(self, **overrides):
+        from .services.pricing import PricingPolicy
+
+        with self.settings(API_FIVE_PRICING={**TEST_PRICING, **overrides}):
+            return PricingPolicy.from_settings()
+
+    def test_standard_tier_applies_75_percent(self):
+        result = self._policy().price(self._service(), 1000)  # custo 10,00
+        self.assertEqual((result.tier, result.price), ("standard", Decimal("17.50")))
+
+    def test_quality_keyword_applies_premium(self):
+        result = self._policy().price(self._service(name="Instagram Followers [HQ]"), 1000)
+        self.assertEqual((result.tier, result.price), ("premium", Decimal("20.00")))
+
+    def test_refill_applies_premium(self):
+        self.assertEqual(self._policy().price(self._service(refill=True), 1000).tier, "premium")
+
+    def test_keyword_must_be_whole_word(self):
+        # "really" não deve casar com a palavra-chave "real"
+        self.assertEqual(self._policy().price(self._service(name="Really fast followers"), 1000).tier, "standard")
+
+    def test_fx_rate_converts_before_markup(self):
+        result = self._policy(fx_rate="5").price(self._service(), 1000)  # 10 USD -> 50 BRL -> +75%
+        self.assertEqual((result.cost_brl, result.price), (Decimal("50.00"), Decimal("87.50")))
+
+    def test_min_price_and_ending(self):
+        policy = self._policy(min_order_price="4.90", price_ending="0.90")
+        self.assertEqual(policy.price(self._service(), 10).price, Decimal("4.90"))  # custo 0,10
+        self.assertEqual(policy.price(self._service(), 1000).price, Decimal("17.90"))  # 17,50 -> 17,90
+        self.assertEqual(policy.price(self._service(rate="10.53"), 1000).price, Decimal("18.90"))  # 18,43 -> 18,90
+
+    def test_price_never_below_cost(self):
+        policy = self._policy(min_order_price="4.90", price_ending="0.90")
+        for qty in (10, 99, 1000, 3333, 100000):
+            result = policy.price(self._service(rate="7.77"), qty)
+            self.assertGreaterEqual(result.price, result.cost_brl * Decimal("1.75"))
+
+    def test_rejects_negative_markup(self):
+        with self.assertRaises(ValueError):
+            self._policy(tiers=[{"key": "standard", "markup_percent": "-10"}])

@@ -124,7 +124,6 @@ def five_quote(request):
         {
             "service_id": quote.service.service_id,
             "quantity": quote.quantity,
-            "unit_rate": str(ApiFiveService.sale_rate(quote.service)),
             "amount": _money(quote.amount),
             "cost": _money(quote.cost) if expose else None,
             "balance": _money(quote.balance) if expose else None,
