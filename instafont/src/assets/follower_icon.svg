@@ -1,0 +1,31 @@
+<svg
+  xmlns="http://www.w3.org/2000/svg"
+  viewBox="0 0 64 64"
+  fill="none"
+>
+  <!-- Usuário principal -->
+  <circle
+    cx="24"
+    cy="22"
+    r="9"
+    fill="#4F46E5"
+  />
+
+  <path
+    d="M9 49C9 40.7 15.7 34 24 34C32.3 34 39 40.7 39 49V52H9V49Z"
+    fill="#4F46E5"
+  />
+
+  <!-- Usuário secundário -->
+  <circle
+    cx="45"
+    cy="25"
+    r="7"
+    fill="#818CF8"
+  />
+
+  <path
+    d="M34 51C34 44.4 39.4 39 46 39C52.6 39 58 44.4 58 51V52H34V51Z"
+    fill="#818CF8"
+  />
+</svg>

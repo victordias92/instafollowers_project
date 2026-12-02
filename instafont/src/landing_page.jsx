@@ -1,9 +1,9 @@
 import { useState } from "react";
 import BuyModal from "./buybodal";
-
-
-
-
+import IGN_icon from "./assets/logo_insta.svg";
+import Follower_icon from "./assets/follower_icon.svg";
+import Views_icon from "./assets/views_IGN.svg";
+import Likes_icon from "./assets/likes_IGN.svg";
 
 
 export default function LandingPage() {
@@ -35,7 +35,7 @@ export default function LandingPage() {
       </header>
 
       {/* Hero Section */}
-      <section className="relative pt-32 pb-20 md:pt-40 md:pb-28 overflow-hidden bg-gradient-to-b from-indigo-50/50 to-white">
+      <section className="relative pt-32 pb-20 md:pt-40 md:pb-28 overflow-hidden .bg-gradient-to-b from-indigo-50/50 to-white">
         <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 text-center relative z-10">
           <span className="inline-block bg-indigo-100 text-indigo-700 text-xs px-3 py-1 rounded-full font-semibold uppercase tracking-wider mb-4">
             Entrega Rápida e Segura
@@ -149,82 +149,108 @@ export default function LandingPage() {
       </section>
 
       {/* Planos de Preço */}
-      <section id="precos" className="py-20 bg-white">
-        <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
-          <div className="text-center max-w-3xl mx-auto mb-16">
-            <h2 className="text-3xl font-extrabold text-slate-900 tracking-tight">Escolha o seu plano ideal</h2>
-            <p className="mt-4 text-slate-600">Selecione a quantidade que melhor se adapta ao seu momento.</p>
-          </div>
-          
-          <div className="grid md:grid-cols-3 gap-8 max-w-5xl mx-auto items-center">
-            {/* Plano Iniciante */}
-            <div className="bg-white p-8 rounded-2xl border border-slate-200 shadow-sm">
-              <h3 className="text-lg font-bold text-slate-900">Iniciante</h3>
-              <p className="text-xs text-slate-500 mt-1">Ideal para novos perfis</p>
-              <div className="mt-6 flex items-baseline gap-1">
-                <span className="text-4xl font-black text-slate-900">R$ 19</span>
-                <span className="text-sm font-medium text-slate-500">/ único</span>
-              </div>
-              <ul className="mt-8 space-y-4 text-sm text-slate-600 border-t border-slate-100 pt-6">
-                <li className="flex items-center gap-2">✔️ <strong>500</strong> Seguidores</li>
-                <li className="flex items-center gap-2">✔️ Entrega em até 24h</li>
-                <li className="flex items-center gap-2">✔️ Sem queda drástica</li>
-              </ul>
-              <button
-                onClick={() => openBuyModal("Iniciante")}
-                className="mt-8 w-full bg-slate-100 hover:bg-slate-200 text-slate-900 px-6 py-3 rounded-xl font-bold transition"
-              >
-                Comprar Agora
-              </button>
-            </div>
+     <section
+  id="precos"
+  className="py-20 bg-gradient-to-r from-pink-500 via-red-500 to-yellow-500 align justify-center" 
+>
+  <div className="max-w-7xl mx-auto px-4">
 
-            {/* Plano Intermediário */}
-            <div className="bg-indigo-600 p-8 rounded-2xl border-2 border-indigo-600 shadow-lg relative">
-              <div className="absolute -top-4 left-1/2 transform -translate-x-1/2 bg-indigo-600 text-white px-4 py-1 rounded-full text-xs font-bold">
-                Mais Vendido
-              </div>
-              <h3 className="text-lg font-bold text-white">Intermediário</h3>
-              <p className="text-xs text-indigo-200 mt-1">Melhor custo-benefício</p>
-              <div className="mt-6 flex items-baseline gap-1">
-                <span className="text-4xl font-black text-white">R$ 49</span>
-                <span className="text-sm font-medium text-indigo-200">/ único</span>
-              </div>
-              <ul className="mt-8 space-y-4 text-sm text-indigo-100 border-t border-indigo-500 pt-6">
-                <li className="flex items-center gap-2">✔️ <strong>2.000</strong> Seguidores</li>
-                <li className="flex items-center gap-2">✔️ Início imediato</li>
-                <li className="flex items-center gap-2">✔️ Garantia de Reposição</li>
-              </ul>
-              <button
-                onClick={() => openBuyModal("Intermediário")}
-                className="mt-8 w-full bg-white hover:bg-slate-100 text-indigo-600 px-6 py-3 rounded-xl font-bold transition"
-              >
-                Comprar Agora
-              </button>
-            </div>
+    <div className="text-center mb-16">
 
-            {/* Plano Avançado */}
-            <div className="bg-white p-8 rounded-2xl border border-slate-200 shadow-sm">
-              <h3 className="text-lg font-bold text-slate-900">Influenciador</h3>
-              <p className="text-xs text-slate-500 mt-1">Para crescimento massivo</p>
-              <div className="mt-6 flex items-baseline gap-1">
-                <span className="text-4xl font-black text-slate-900">R$ 99</span>
-                <span className="text-sm font-medium text-slate-500">/ único</span>
-              </div>
-              <ul className="mt-8 space-y-4 text-sm text-slate-600 border-t border-slate-100 pt-6">
-                <li className="flex items-center gap-2">✔️ <strong>5.000</strong> Seguidores</li>
-                <li className="flex items-center gap-2">✔️ Alta qualidade</li>
-                <li className="flex items-center gap-2">✔️ Suporte Exclusivo</li>
-              </ul>
-              <button
-                onClick={() => openBuyModal("Influenciador")}
-                className="mt-8 w-full bg-indigo-600 hover:bg-indigo-700 text-white px-6 py-3 rounded-xl font-bold transition"
-              >
-                Comprar Agora
-              </button>
-            </div>
-          </div>
+      <img
+        src={IGN_icon}
+        alt="Instagram"
+        className="w-16 mx-auto mb-5"
+      />
+
+      <h2 className=" font-extrabold text-white">
+        Pacotes para Instagram
+      </h2>
+
+    </div>
+
+    <div className="grid lg:grid-cols-3 gap-8">
+
+      {/* Seguidores */}
+      <div className="bg-white p-8 rounded-3xl">
+
+        <img src={Follower_icon} alt="" className="w-14 mb-4" />
+
+        <h3 className="text-5xl font-bold">
+          Seguidores
+        </h3>
+
+        <div className="detail_container bd-slate-100 border-2 border-red-400 rounded-6x1  mt-2">
+        <div className="text-4xl font-black text-indigo-600 mt-6 ">
+          R$ 19
         </div>
-      </section>
+          <p className="text-sm text-slate-500 py-4">
+            Ideal para aumentar sua presença no Instagram
+          </p>
+        </div>
+        <ul className="mt-5 space-y-2 flex">
+          <li>✔️ 500 seguidores</li>
+          <li>✔️ Entrega rápida</li>
+        </ul>
+
+        <button
+          onClick={() =>
+            openBuyModal(
+              "Instagram Seguidores 500",
+              "19"
+            )
+          }
+          className="w-full mt-8 bg-indigo-600 text-white py-3 rounded-xl"
+        >
+          Comprar
+        </button>
+
+      </div>
+
+      {/* Curtidas */}
+      <div className="bg-white p-8 rounded-3xl">
+
+        <img src={Likes_icon} alt="" className="w-14 mb-4" />
+
+        <h3 className="text-2xl font-bold">
+          Curtidas
+        </h3>
+
+        <div className="text-4xl font-black text-pink-600 mt-6">
+          R$ 15
+        </div>
+
+        <ul className="mt-5 space-y-2">
+          <li>✔️ 1.000 curtidas</li>
+          <li>✔️ Início imediato</li>
+        </ul>
+
+      </div>
+
+      {/* Views */}
+
+      <div className="bg-white p-8 rounded-3xl">
+
+        <img src={Views_icon} alt="" className="w-14 mb-4" />
+
+        <h3 className="text-2xl font-bold">
+          Views
+        </h3>
+
+        <div className="text-4xl font-black text-orange-500 mt-6">
+          R$ 12
+        </div>
+
+        <ul className="mt-5 space-y-2">
+          <li>✔️ 10.000 views</li>
+          <li>✔️ Entrega rápida</li>
+        </ul>
+
+      </div>
+
+    </div>
+  </div>
+</section>
 
       <BuyModal
         isOpen={modalOpen}
