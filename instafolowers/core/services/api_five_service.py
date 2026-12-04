@@ -8,6 +8,7 @@
 """
 
 import logging
+from dataclasses import dataclass, replace
 from decimal import ROUND_UP, Decimal
 
 from django.conf import settings
@@ -22,18 +23,30 @@ from ..exceptions import (
     OrderValidationError,
     ServiceNotFoundError,
 )
-from .platform_catalog import detect_platform, get_platforms
+from .platform_catalog import detect_platform, get_platforms, is_platform_enabled
 from .pricing import PriceBreakdown, PricingPolicy
+from .quality import QualityResult, order_history, plan_for_kind, score_group
 from .service_naming import KIND_ORDER, humanize
 
 logger = logging.getLogger("core.api_five")
 
 SERVICES_CACHE_KEY = "api_five:services:v1"
+HISTORY_CACHE_KEY = "api_five:order_history:v1"
 BALANCE_CACHE_KEY = "api_five:balance:v1"
 
 
 def _setting(name, default):
     return getattr(settings, name, default)
+
+
+@dataclass(frozen=True)
+class RankedService:
+    """Serviço classificado: posição no grupo (plataforma + tipo), nota e plano de preço."""
+
+    service: FiveServiceDTO
+    naming: dict
+    quality: QualityResult
+    rank: int
 
 
 class ApiFiveService:
@@ -115,14 +128,66 @@ class ApiFiveService:
         """Consumo de saldo no fornecedor (moeda da API Five)."""
         return (service.rate / Decimal(1000) * quantity).quantize(Decimal("0.0001"), rounding=ROUND_UP)
 
+    # ------------------------------------------------------------------ classificação
     @staticmethod
-    def price_breakdown(service: FiveServiceDTO, quantity: int) -> PriceBreakdown:
-        return PricingPolicy.from_settings().price(service, quantity)
+    def _history() -> dict:
+        history = cache.get(HISTORY_CACHE_KEY)
+        if history is None:
+            try:
+                history = order_history()
+            except Exception:  # banco indisponível não pode derrubar a vitrine
+                logger.exception("quality.history_unavailable")
+                history = {}
+            cache.set(HISTORY_CACHE_KEY, history, _setting("API_FIVE_HISTORY_CACHE_SECONDS", 600))
+        return history
 
     @classmethod
-    def calculate_amount(cls, service: FiveServiceDTO, quantity: int) -> Decimal:
-        """Valor final cobrado do cliente, em reais."""
-        return cls.price_breakdown(service, quantity).price
+    def ranked_services(cls, platform: str) -> list[RankedService]:
+        """Os N melhores serviços de cada tipo (seguidores, curtidas...) da plataforma, do melhor ao pior."""
+        if not is_platform_enabled(platform):
+            return []
+        top_n = int(_setting("API_FIVE_QUALITY", {}).get("top_n", 4))
+        platform_name = get_platforms().get(platform, {}).get("name", platform)
+
+        groups: dict[str, list] = {}
+        for service in cls.list_services(platform=platform):
+            naming = humanize(service.name, platform_name, service.category)
+            groups.setdefault(naming["kind"], []).append((service, naming))
+
+        history = cls._history()
+        ranked = []
+        for kind in sorted(groups, key=lambda k: KIND_ORDER.index(k) if k in KIND_ORDER else len(KIND_ORDER)):
+            items = groups[kind]
+            scores = score_group([s for s, _ in items], history)
+            items.sort(
+                key=lambda pair: (
+                    -scores[pair[0].service_id].score,
+                    -scores[pair[0].service_id].criteria["custo_beneficio"],
+                    pair[0].rate,
+                )
+            )
+            for rank, (service, naming) in enumerate(items[:top_n], start=1):
+                result = scores[service.service_id]
+                # Mesmo plano, preço do tipo (curtidas e visualizações custam bem menos que seguidores).
+                result = replace(result, plan=plan_for_kind(result.plan, kind))
+                ranked.append(RankedService(service, naming, result, rank))
+        return ranked
+
+    @classmethod
+    def get_ranked(cls, service_id: int) -> RankedService:
+        """Só é vendável o que aparece na vitrine (top N do grupo, plataforma habilitada)."""
+        service = cls.get_service(service_id)
+        for item in cls.ranked_services(service.platform):
+            if item.service.service_id == service_id:
+                return item
+        logger.info("quality.service_not_showcased", extra={"service_id": service_id, "platform": service.platform})
+        raise ServiceNotFoundError(f"service {service_id} fora da vitrine")
+
+    # ------------------------------------------------------------------ preço
+    @staticmethod
+    def price_breakdown(item: RankedService, quantity: int, policy: PricingPolicy | None = None) -> PriceBreakdown:
+        policy = policy or PricingPolicy.from_settings()
+        return policy.price(item.service, quantity, item.quality.plan)
 
     @staticmethod
     def validate_quantity(service: FiveServiceDTO, quantity) -> int:
@@ -137,26 +202,28 @@ class ApiFiveService:
         return quantity
 
     @staticmethod
-    def package_quantities(service: FiveServiceDTO) -> list[int]:
-        """Pacotes oferecidos na loja: as faixas configuradas que cabem no min/max do serviço."""
-        tiers = sorted(int(t) for t in _setting("API_FIVE_PACKAGE_TIERS", [100, 500, 1000, 2500, 5000, 10000]))
-        quantities = [t for t in tiers if service.min <= t <= service.max]
+    def package_quantities(service: FiveServiceDTO, kind: str | None = None) -> list[int]:
+        """Pacotes da loja: as faixas do tipo (ou as padrão) que cabem no min/max do serviço."""
+        by_kind = _setting("API_FIVE_KIND_PACKAGE_TIERS", {})
+        tiers = by_kind.get(kind) or _setting("API_FIVE_PACKAGE_TIERS", [100, 500, 1000, 2500, 5000, 10000])
+        quantities = [t for t in sorted(int(t) for t in tiers) if service.min <= t <= service.max]
         return quantities or [service.min]
 
     @classmethod
-    def validate_package_quantity(cls, service: FiveServiceDTO, quantity) -> int:
+    def validate_package_quantity(cls, service: FiveServiceDTO, quantity, kind: str | None = None) -> int:
         """Na loja só se compra um dos pacotes exibidos (regra de negócio)."""
         quantity = cls.validate_quantity(service, quantity)
-        if quantity not in cls.package_quantities(service):
+        if quantity not in cls.package_quantities(service, kind):
             raise OrderValidationError({"quantity": "Escolha um dos pacotes disponíveis."})
         return quantity
 
     @classmethod
     def quote(cls, service_id: int, quantity, fresh_balance: bool = False) -> QuoteDTO:
-        service = cls.get_service(service_id)
+        item = cls.get_ranked(service_id)
+        service = item.service
         quantity = cls.validate_quantity(service, quantity)
         cost = cls.calculate_cost(service, quantity)
-        amount = cls.calculate_amount(service, quantity)
+        amount = cls.price_breakdown(item, quantity).price
 
         try:
             balance = cls.get_balance(fresh=fresh_balance).balance
@@ -219,31 +286,29 @@ class ApiFiveService:
         return FiveOrderResultDTO(provider_order_id=provider_order_id, raw=response)
 
 
-def serialize_service(service: FiveServiceDTO, policy: PricingPolicy | None = None) -> dict:
-    """Formato público, pensado para a loja: nome comercial, pacotes e valor final.
+def serialize_ranked(item: RankedService, policy: PricingPolicy) -> dict:
+    """Formato público da vitrine. Sem rate, custo, min/max, categoria, tipo ou critérios internos.
 
-    Não expõe rate, custo, min/max, categoria nem tipo técnico. O `service_id` vai no
-    payload só para identificar a compra; a interface não o exibe.
+    O `service_id` vai no payload só para identificar a compra; a interface não o exibe.
     """
-    # Passe a mesma `policy` para todos os itens: garante uma única cotação por resposta.
-    policy = policy or PricingPolicy.from_settings()
-    platform_name = get_platforms().get(service.platform, {}).get("name", service.platform or "")
-    naming = humanize(service.name, platform_name, service.category)
+    plan = item.quality.plan
     return {
-        "service_id": service.service_id,
-        "platform": service.platform,
-        **naming,
+        "service_id": item.service.service_id,
+        "platform": item.service.platform,
+        **item.naming,
+        "rank": item.rank,
+        "score": item.quality.score,
+        "plan": {
+            "key": plan.key,
+            "label": plan.label,
+            "emoji": plan.emoji,
+            "badges": plan.badges,
+            "stars": plan.stars,
+            "description": plan.description,
+        },
+        "advantages": item.quality.advantages,
         "packages": [
-            {"quantity": q, "price": str(policy.price(service, q).price)}
-            for q in ApiFiveService.package_quantities(service)
+            {"quantity": q, "price": str(policy.price(item.service, q, plan).price)}
+            for q in ApiFiveService.package_quantities(item.service, item.naming["kind"])
         ],
     }
-
-
-def sort_for_store(items: list[dict]) -> list[dict]:
-    """Agrupa por tipo (seguidores, curtidas...) e, dentro do tipo, do menor para o maior preço."""
-    def key(item):
-        kind_index = KIND_ORDER.index(item["kind"]) if item["kind"] in KIND_ORDER else len(KIND_ORDER)
-        return (kind_index, float(item["packages"][0]["price"]), item["display_name"])
-
-    return sorted(items, key=key)

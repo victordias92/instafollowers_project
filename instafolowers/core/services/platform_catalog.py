@@ -15,6 +15,12 @@ def get_platforms() -> dict:
     return getattr(settings, "API_FIVE_PLATFORMS", {})
 
 
+def is_platform_enabled(platform: str | None) -> bool:
+    """Plataforma configurada e com vendas liberadas ("enabled"). Desligadas aparecem como "Em breve"."""
+    config = get_platforms().get(platform or "")
+    return bool(config) and config.get("enabled", True)
+
+
 def _matches(text: str, keywords) -> bool:
     text = text.lower()
     return any(re.search(rf"(?<![a-z0-9]){re.escape(k.lower())}(?![a-z0-9])", text) for k in keywords)

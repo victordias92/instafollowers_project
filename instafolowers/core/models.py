@@ -32,7 +32,8 @@ class Order(models.Model):
     service_rate = models.DecimalField(max_digits=12, decimal_places=4, blank=True, null=True)
     provider_cost = models.DecimalField(max_digits=12, decimal_places=4, blank=True, null=True)
     # Precificação aplicada (auditoria de margem; ver core/services/pricing.py)
-    pricing_tier = models.CharField(max_length=30, blank=True, default="")
+    pricing_tier = models.CharField(max_length=30, blank=True, default="")  # plano de qualidade
+    quality_score = models.PositiveSmallIntegerField(blank=True, null=True)  # nota 0-100 na compra
     markup_percent = models.DecimalField(max_digits=6, decimal_places=2, blank=True, null=True)
     cost_brl = models.DecimalField(max_digits=10, decimal_places=2, blank=True, null=True)
     fx_rate = models.DecimalField(max_digits=8, decimal_places=4, blank=True, null=True)  # cotação USD/BRL usada
