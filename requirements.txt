@@ -1,0 +1,29 @@
+# Dependências do backend (Django) do InstaBoost.
+# Requer Python 3.12 ou superior (exigência do Django 6.0).
+#
+# Instalação (na raiz do repositório):
+#   python -m venv .venv
+#   source .venv/bin/activate        # Windows: .venv\Scripts\activate
+#   pip install -r requirements.txt
+#
+# Faixas compatíveis (~=/<): recebem correções de segurança sem pular para uma versão
+# principal que possa quebrar o projeto. Para travar versões exatas no deploy,
+# rode `pip freeze > requirements.lock.txt` depois de instalar e testar.
+
+# Framework web (projeto gerado com Django 6.0.5)
+Django>=6.0.5,<6.1
+
+# API REST (APIView, serializers de validação de entrada)
+djangorestframework>=3.16,<4
+
+# CORS entre o frontend (Vite/React) e o backend
+django-cors-headers>=4.7,<5
+
+# Chamadas HTTP à API Five e à API de cotação USD/BRL
+requests>=2.32,<3
+
+# SDK de pagamentos (Pix e cartão)
+mercadopago>=2.3,<3
+
+# Carrega o arquivo .env (usado em manage.py)
+python-dotenv>=1.0,<2
