@@ -35,6 +35,7 @@ class Order(models.Model):
     pricing_tier = models.CharField(max_length=30, blank=True, default="")
     markup_percent = models.DecimalField(max_digits=6, decimal_places=2, blank=True, null=True)
     cost_brl = models.DecimalField(max_digits=10, decimal_places=2, blank=True, null=True)
+    fx_rate = models.DecimalField(max_digits=8, decimal_places=4, blank=True, null=True)  # cotação USD/BRL usada
 
     # Pagamento
     payment_status = models.CharField(max_length=50, default="pending")  # pending, paid, failed

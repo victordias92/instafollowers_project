@@ -23,6 +23,7 @@ from .services.helper_service import HelperService
 from .services.order_service import OrderService
 from .services.payment_service import PaymentService
 from .services.platform_catalog import get_platforms
+from .services.pricing import PricingPolicy
 from .services.webhook_service import WebhookService
 
 logger = logging.getLogger("core.views")
@@ -78,10 +79,12 @@ def five_services(request):
 
     try:
         services = ApiFiveService.list_services(platform=platform)
-    except ApiFiveError as exc:
+        # Converte USD -> BRL com uma única cotação para toda a lista.
+        policy = PricingPolicy.from_settings()
+    except ApiFiveError as exc:  # inclui ExchangeRateUnavailableError
         return _error_response(exc)
 
-    items = sort_for_store([serialize_service(s) for s in services])
+    items = sort_for_store([serialize_service(s, policy) for s in services])
     if search:
         # A busca usa o nome em português que o cliente vê na loja.
         term = search.lower()

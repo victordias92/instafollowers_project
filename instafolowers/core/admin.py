@@ -12,6 +12,6 @@ class OrderAdmin(admin.ModelAdmin):
     list_filter = ("platform", "pricing_tier", "payment_status", "fulfillment_status")
     search_fields = ("buyer_email", "buyer_name", "link", "provider_order_id", "payment_id")
     readonly_fields = (
-        "service_id", "service_rate", "provider_cost", "cost_brl", "pricing_tier", "markup_percent", "price", "provider_order_id",
+        "service_id", "service_rate", "provider_cost", "cost_brl", "fx_rate", "pricing_tier", "markup_percent", "price", "provider_order_id",
         "fulfillment_error", "raw_response", "created_at", "updated_at",
     )
