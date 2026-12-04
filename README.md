@@ -47,10 +47,15 @@ Frontend
 Shell
 npm install
 npm run dev
-Backend
+Backend (Python 3.12+)
 Shell
+python -m venv .venv
+source .venv/bin/activate          # Windows: .venv\Scripts\activate
 pip install -r requirements.txt
-python main.py
+cp .env.example .env               # preencha as chaves e a cotação USD/BRL
+cd instafolowers
+python manage.py migrate
+python manage.py runserver
 🔒 Segurança
 
 Todas as transações são processadas pelo backend, garantindo maior segurança no tratamento de pagamentos e dados sensíveis dos usuários.
