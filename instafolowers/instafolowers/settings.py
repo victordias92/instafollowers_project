@@ -137,14 +137,30 @@ API_FIVE_TIMEOUT = float(os.getenv("API_FIVE_TIMEOUT", "15"))
 API_FIVE_SERVICES_CACHE_SECONDS = int(os.getenv("API_FIVE_SERVICES_CACHE_SECONDS", "300"))
 API_FIVE_BALANCE_CACHE_SECONDS = int(os.getenv("API_FIVE_BALANCE_CACHE_SECONDS", "15"))
 # Política de preço de venda. Explicação completa em core/services/pricing.py e docs/precificacao.md.
-# preço = custo × fx_rate × (1 + markup% do nível) -> mínimo -> final ",90"
+# Os preços da API Five vêm SEMPRE em USD:
+#   preço (R$) = (rate/1000 × quantidade) × cotação USD/BRL × (1 + margem% do nível)
+API_FIVE_PROVIDER_CURRENCY = "USD"
+
+# Cotação USD -> BRL (core/services/exchange_rate.py).
+# Sem cotação válida a loja NÃO exibe preços: nunca trata USD como BRL.
+API_FIVE_FX = {
+    # "fixed": usa API_FIVE_USD_BRL_RATE. "auto": busca a cotação atual (com cache e fallback).
+    "mode": os.getenv("API_FIVE_FX_MODE", "fixed"),
+    # Cotação fixa (ex.: 5.65). API_FIVE_FX_RATE é aceito por compatibilidade.
+    "usd_brl": os.getenv("API_FIVE_USD_BRL_RATE", os.getenv("API_FIVE_FX_RATE", "")),
+    "auto_url": os.getenv("API_FIVE_FX_AUTO_URL", "https://economia.awesomeapi.com.br/json/last/USD-BRL"),
+    "cache_seconds": int(os.getenv("API_FIVE_FX_CACHE_SECONDS", "3600")),
+    "timeout": float(os.getenv("API_FIVE_FX_TIMEOUT", "5")),
+    # Faixa aceitável: protege contra erro de digitação (ex.: "1" ou "565").
+    "min": os.getenv("API_FIVE_FX_MIN", "2"),
+    "max": os.getenv("API_FIVE_FX_MAX", "15"),
+}
+
 API_FIVE_PRICING = {
-    # Câmbio da moeda do saldo da API Five para reais (1 se o saldo já for em BRL).
-    "fx_rate": os.getenv("API_FIVE_FX_RATE", "1"),
-    # Valor mínimo de qualquer pedido, em reais.
-    "min_order_price": os.getenv("API_FIVE_MIN_ORDER_PRICE", "4.90"),
-    # Final psicológico do preço (",90"). Deixe vazio para desligar.
-    "price_ending": os.getenv("API_FIVE_PRICE_ENDING", "0.90"),
+    # Opcional: valor mínimo de qualquer pedido, em reais. Vazio = desligado.
+    "min_order_price": os.getenv("API_FIVE_MIN_ORDER_PRICE", ""),
+    # Opcional: final psicológico do preço (ex.: 0.90). Vazio = desligado (arredonda só a 2 casas).
+    "price_ending": os.getenv("API_FIVE_PRICE_ENDING", ""),
     # Nível usado quando nenhum outro casar.
     "default_tier": "standard",
     # Avaliados em ordem: vale o primeiro que casar.

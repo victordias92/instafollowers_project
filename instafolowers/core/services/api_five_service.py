@@ -219,13 +219,14 @@ class ApiFiveService:
         return FiveOrderResultDTO(provider_order_id=provider_order_id, raw=response)
 
 
-def serialize_service(service: FiveServiceDTO) -> dict:
+def serialize_service(service: FiveServiceDTO, policy: PricingPolicy | None = None) -> dict:
     """Formato público, pensado para a loja: nome comercial, pacotes e valor final.
 
     Não expõe rate, custo, min/max, categoria nem tipo técnico. O `service_id` vai no
     payload só para identificar a compra; a interface não o exibe.
     """
-    policy = PricingPolicy.from_settings()
+    # Passe a mesma `policy` para todos os itens: garante uma única cotação por resposta.
+    policy = policy or PricingPolicy.from_settings()
     platform_name = get_platforms().get(service.platform, {}).get("name", service.platform or "")
     naming = humanize(service.name, platform_name, service.category)
     return {

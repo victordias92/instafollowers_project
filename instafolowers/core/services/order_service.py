@@ -47,6 +47,7 @@ class OrderService:
             service_rate=service.rate,
             provider_cost=pricing.provider_cost,
             cost_brl=pricing.cost_brl,
+            fx_rate=pricing.fx_rate,
             pricing_tier=pricing.tier,
             markup_percent=pricing.markup_percent,
             price=pricing.price,
@@ -60,6 +61,7 @@ class OrderService:
                 "quantity": quantity,
                 "amount": str(pricing.price),
                 "pricing_tier": pricing.tier,
+                "fx_rate": str(pricing.fx_rate),
             },
         )
         return order

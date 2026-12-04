@@ -33,6 +33,13 @@ class ApiFiveNotConfiguredError(ApiFiveAuthError):
     pass
 
 
+class ExchangeRateUnavailableError(ApiFiveError):
+    """Sem cotação USD/BRL válida: preferimos não vender a cobrar em dólar como se fosse real."""
+
+    http_status = 503
+    user_message = "Preços temporariamente indisponíveis. Tente novamente em instantes."
+
+
 class BalanceUnavailableError(ApiFiveError):
     http_status = 503
     user_message = "Não conseguimos confirmar a disponibilidade agora. Tente novamente em instantes."

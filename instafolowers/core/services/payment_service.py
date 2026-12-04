@@ -16,6 +16,7 @@ class PaymentService:
                 {
                     "title": f"{order.service_name or order.package} - {order.quantity or ''} un."[:255],
                     "quantity": 1,
+                    "currency_id": "BRL",  # order.price já está em reais (convertido de USD no backend)
                     "unit_price": float(order.price)
                 }
             ],
