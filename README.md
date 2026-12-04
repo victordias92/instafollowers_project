@@ -43,9 +43,10 @@ backend/
 └── main.py
 
 ⚙️ Instalação
-Frontend
+Frontend (Node 22.13+ ou 20.19+)
 Shell
-npm install
+cd instafont
+npm ci                             # instala as versões travadas no package-lock.json
 npm run dev
 Backend (Python 3.12+)
 Shell
