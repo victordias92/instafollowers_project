@@ -17,3 +17,5 @@ instafont/dist/
 .idea/
 !.env.example
 
+
+node_modules/
