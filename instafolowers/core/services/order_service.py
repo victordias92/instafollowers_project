@@ -15,13 +15,15 @@ class OrderService:
         """Cria um pedido a partir de dados JÁ validados pelo CreateOrderInputSerializer.
 
         Fluxo:
-          1. Busca o serviço na lista atual da API Five (Service ID nunca é fixo).
+          1. Busca o serviço na vitrine atual (API Five + classificação; Service ID nunca é fixo).
           2. Valida quantidade (min/max do serviço) e link (domínio da plataforma).
-          3. Calcula custo e valor no backend (PricingPolicy: markup por nível de qualidade).
+          3. Calcula custo e valor no backend (plano da nota de qualidade, com piso de margem).
           4. Consulta o saldo em tempo real e bloqueia se for insuficiente.
           5. Salva o pedido com um snapshot dos dados do serviço.
         """
-        service = ApiFiveService.get_service(data["service_id"])
+        # Só vende o que está na vitrine (plataforma habilitada e entre os 4 melhores do tipo).
+        item = ApiFiveService.get_ranked(data["service_id"])
+        service = item.service
         quantity = ApiFiveService.validate_package_quantity(service, data["quantity"])
 
         if not is_link_allowed(service.platform, data["link"]):
@@ -31,7 +33,7 @@ class OrderService:
             )
             raise OrderValidationError({"link": f"Informe um link válido do {service.platform.capitalize()}."})
 
-        pricing = ApiFiveService.price_breakdown(service, quantity)
+        pricing = ApiFiveService.price_breakdown(item, quantity)
         ApiFiveService.ensure_balance(pricing.provider_cost)
 
         order = Order.objects.create(
@@ -50,6 +52,7 @@ class OrderService:
             fx_rate=pricing.fx_rate,
             pricing_tier=pricing.tier,
             markup_percent=pricing.markup_percent,
+            quality_score=item.quality.score,
             price=pricing.price,
         )
         logger.info(

@@ -3,6 +3,7 @@ from decimal import Decimal
 from unittest import mock
 
 from django.core.cache import cache
+from django.conf import settings
 from django.test import TestCase, override_settings
 
 from .exceptions import InsufficientBalanceError, OrderValidationError
@@ -13,14 +14,12 @@ from .services.api_five_service import ApiFiveService
 TEST_FX = {"mode": "fixed", "usd_brl": "5.65", "min": "2", "max": "15"}
 
 # Política de preço previsível para os testes (sem mínimo e sem final ",90").
-TEST_PRICING = {
-    "min_order_price": "",
-    "price_ending": "",
-    "default_tier": "standard",
-    "tiers": [
-        {"key": "premium", "markup_percent": "100", "keywords": ["premium", "hq", "real"], "match_refill": True},
-        {"key": "standard", "markup_percent": "75", "keywords": []},
-    ],
+TEST_PRICING = {"min_margin_percent": "50", "min_order_price": "", "price_ending": ""}
+
+# Um único plano com preço fixo deixa os valores dos testes previsíveis.
+TEST_QUALITY = {
+    **settings.API_FIVE_QUALITY,
+    "plans": [{"key": "standard", "label": "Standard", "min_score": 0, "price_per_1000": "40.00", "stars": 3}],
 }
 
 # Resposta simulada de `action=services` (formato real da API Five).
@@ -56,7 +55,7 @@ class FakeClient:
         return {"order": 98765}
 
 
-@override_settings(API_FIVE_FX=TEST_FX, API_FIVE_PRICING=TEST_PRICING, API_FIVE_EXPOSE_BALANCE=True)
+@override_settings(API_FIVE_FX=TEST_FX, API_FIVE_PRICING=TEST_PRICING, API_FIVE_QUALITY=TEST_QUALITY, API_FIVE_EXPOSE_BALANCE=True)
 class ApiFiveServiceTests(TestCase):
     def setUp(self):
         cache.clear()
@@ -72,14 +71,15 @@ class ApiFiveServiceTests(TestCase):
         self.assertEqual({s.platform for s in services}, {"instagram", "tiktok", "youtube", "linkedin"})
 
     def test_price_formula(self):
-        service = ApiFiveService.get_service(101)
-        # US$ 2,50 × 5,65 = R$ 14,125; serviço 101 tem refill -> premium (100%) -> R$ 28,25
-        self.assertEqual(ApiFiveService.calculate_amount(service, 1000), Decimal("28.25"))
+        item = ApiFiveService.get_ranked(101)
+        # custo US$ 2,50 x 5,65 = R$ 14,125; piso 50% = R$ 21,19; plano = R$ 40,00 -> vale o plano
+        self.assertEqual(ApiFiveService.price_breakdown(item, 1000).price, Decimal("40.00"))
+        service = item.service
         self.assertEqual(ApiFiveService.calculate_cost(service, 50), Decimal("0.1250"))
 
     def test_quote_reports_balance_after(self):
         quote = ApiFiveService.quote(101, 2000)
-        self.assertEqual(quote.amount, Decimal("56.50"))
+        self.assertEqual(quote.amount, Decimal("80.00"))
         self.assertEqual(quote.balance_after, Decimal("5.0000"))
         self.assertTrue(quote.sufficient)
 
@@ -93,7 +93,7 @@ class ApiFiveServiceTests(TestCase):
             ApiFiveService.ensure_balance(Decimal("2"))
 
 
-@override_settings(API_FIVE_FX=TEST_FX, API_FIVE_PRICING=TEST_PRICING)
+@override_settings(API_FIVE_FX=TEST_FX, API_FIVE_PRICING=TEST_PRICING, API_FIVE_QUALITY=TEST_QUALITY)
 class CreateOrderViewTests(TestCase):
     def setUp(self):
         cache.clear()
@@ -116,10 +116,10 @@ class CreateOrderViewTests(TestCase):
         self.assertEqual(response.status_code, 201)
         order = Order.objects.get(id=response.json()["orderId"])
         self.assertEqual(order.service_id, 101)
-        self.assertEqual(order.price, Decimal("28.25"))
+        self.assertEqual(order.price, Decimal("40.00"))
         self.assertEqual(order.fx_rate, Decimal("5.65"))
-        self.assertEqual(order.pricing_tier, "premium")
-        self.assertEqual(order.markup_percent, Decimal("100"))
+        self.assertEqual(order.pricing_tier, "standard")
+        self.assertIsNotNone(order.quality_score)
         self.assertEqual(order.buyer_name, "Ana bSilva/b")
         self.assertEqual(order.buyer_email, "ana@exemplo.com")
 
@@ -165,7 +165,7 @@ class ServiceNamingTests(TestCase):
             self.assertEqual(humanize(raw, platform)["display_name"], expected)
 
 
-@override_settings(API_FIVE_FX=TEST_FX, API_FIVE_PRICING=TEST_PRICING, API_FIVE_PACKAGE_TIERS=[100, 500, 1000, 2500, 5000, 10000])
+@override_settings(API_FIVE_FX=TEST_FX, API_FIVE_PRICING=TEST_PRICING, API_FIVE_QUALITY=TEST_QUALITY, API_FIVE_PACKAGE_TIERS=[100, 500, 1000, 2500, 5000, 10000])
 class StoreOutputTests(TestCase):
     def setUp(self):
         cache.clear()
@@ -177,10 +177,12 @@ class StoreOutputTests(TestCase):
         data = self.client.get("/api/five/services?platform=instagram").json()["services"]
         self.assertEqual(len(data), 1)
         item = data[0]
-        for field in ("rate", "min", "max", "category", "type", "name"):
+        for field in ("rate", "min", "max", "category", "type", "name", "criteria"):
             self.assertNotIn(field, item)
         self.assertTrue(item["display_name"].startswith("Seguidores para Instagram"))
-        self.assertIn({"quantity": 1000, "price": "28.25"}, item["packages"])
+        self.assertIn({"quantity": 1000, "price": "40.00"}, item["packages"])
+        self.assertEqual((item["rank"], item["plan"]["label"]), (1, "Standard"))
+        self.assertNotIn("criteria", item)
 
     def test_order_rejects_quantity_outside_packages(self):
         payload = {
@@ -193,55 +195,115 @@ class StoreOutputTests(TestCase):
 
 
 class PricingPolicyTests(TestCase):
-    """Conversão USD -> BRL antes da margem; margem por nível; arredondamento a 2 casas."""
+    """USD -> BRL primeiro; preço do plano; piso de margem; arredondamento a 2 casas."""
 
-    def _service(self, name="YouTube Views", refill=False, rate="7.00"):
+    def _service(self, rate="7.00"):
         from .dtos import FiveServiceDTO
 
         return FiveServiceDTO(
-            service_id=1, name=name, category="YouTube", type="Default", rate=Decimal(rate),
-            min=10, max=100000, refill=refill, cancel=False, platform="youtube",
+            service_id=1, name="Instagram Followers", category="Instagram", type="Default", rate=Decimal(rate),
+            min=10, max=100000, refill=False, cancel=False, platform="instagram",
         )
 
-    def _policy(self, fx="5.65", markups=("0", "0"), **pricing):
+    def _plan(self, price="59.90"):
+        from .services.quality import QualityPlan
+
+        return QualityPlan("premium_elite", "Premium Elite", "💎", 90, Decimal(price), "", 5, "")
+
+    def _policy(self, fx="5.65", **pricing):
         from .services.pricing import PricingPolicy
 
-        config = {
-            **TEST_PRICING,
-            "tiers": [
-                {"key": "premium", "markup_percent": markups[0], "keywords": ["premium", "hq", "real"], "match_refill": True},
-                {"key": "standard", "markup_percent": markups[1]},
-            ],
-            **pricing,
-        }
-        with self.settings(API_FIVE_PRICING=config):
+        with self.settings(API_FIVE_PRICING={**TEST_PRICING, **pricing}):
             return PricingPolicy.from_settings(fx_rate=fx)
 
-    def test_converts_usd_to_brl(self):
-        # Exemplo do requisito: US$ 7,00 × 5,65 = R$ 39,55 (sem margem)
-        result = self._policy().price(self._service(), 1000)
-        self.assertEqual((result.cost_brl, result.price), (Decimal("39.55"), Decimal("39.55")))
+    def test_plan_price_when_above_floor(self):
+        result = self._policy().price(self._service(rate="2.00"), 1000, self._plan())  # custo R$ 11,30
+        self.assertEqual((result.cost_brl, result.price, result.tier), (Decimal("11.30"), Decimal("59.90"), "premium_elite"))
 
-    def test_margin_is_applied_after_conversion(self):
-        policy = self._policy(markups=("100", "75"))
-        self.assertEqual(policy.price(self._service(), 1000).price, Decimal("69.21"))  # 39,55 × 1,75
-        self.assertEqual(policy.price(self._service(name="YouTube Views HQ"), 1000).price, Decimal("79.10"))
+    def test_floor_protects_expensive_services(self):
+        # US$ 7,00 x 5,65 = R$ 39,55; piso 50% = R$ 59,33 > plano R$ 29,90
+        result = self._policy().price(self._service(), 1000, self._plan("29.90"))
+        self.assertEqual((result.cost_brl, result.price), (Decimal("39.55"), Decimal("59.33")))
 
-    def test_rounds_to_two_decimals_once(self):
-        # 3,33 × 5,6789 = 18,910737 -> 18,91 (meio para cima, sem arredondar no meio do caminho)
-        self.assertEqual(self._policy(fx="5.6789").price(self._service(rate="3.33"), 1000).price, Decimal("18.91"))
-
-    def test_keyword_must_be_whole_word(self):
-        self.assertEqual(self._policy().price(self._service(name="Really fast views"), 1000).tier, "standard")
+    def test_plan_price_is_proportional(self):
+        self.assertEqual(self._policy().price(self._service(rate="1"), 500, self._plan("29.90")).price, Decimal("14.95"))
 
     def test_optional_min_and_ending_only_increase(self):
-        policy = self._policy(min_order_price="4.90", price_ending="0.90")
-        self.assertEqual(policy.price(self._service(), 10).price, Decimal("4.90"))     # 0,40 -> mínimo
-        self.assertEqual(policy.price(self._service(), 1000).price, Decimal("39.90"))  # 39,55 -> 39,90
+        policy = self._policy(min_order_price="9.90", price_ending="0.90")
+        self.assertEqual(policy.price(self._service(rate="1"), 100, self._plan("29.90")).price, Decimal("9.90"))
+        self.assertEqual(policy.price(self._service(rate="1"), 500, self._plan("29.90")).price, Decimal("15.90"))  # 14,95 -> 15,90
 
-    def test_rejects_negative_markup(self):
+    def test_rejects_negative_margin(self):
         with self.assertRaises(ValueError):
-            self._policy(markups=("-10", "0"))
+            self._policy(min_margin_percent="-10")
+
+
+class QualityRankingTests(TestCase):
+    """Nota 0-100, top 4 por tipo, ordem do melhor ao pior, faixas de plano e plataformas em breve."""
+
+    SERVICES = [
+        {"service": 1, "name": "Instagram Followers [Real] [Brazil] [Non Drop] [Fast]", "category": "Instagram Followers",
+         "type": "Default", "rate": "3.00", "min": "100", "max": "500000", "refill": True, "cancel": True},
+        {"service": 2, "name": "Instagram Followers [HQ] [30 Days Refill]", "category": "Instagram Followers",
+         "type": "Default", "rate": "2.00", "min": "100", "max": "100000", "refill": True},
+        {"service": 3, "name": "Instagram Followers [Mixed]", "category": "Instagram Followers",
+         "type": "Default", "rate": "1.00", "min": "100", "max": "50000"},
+        {"service": 4, "name": "Instagram Followers [Bots] [Cheap] [No Refill]", "category": "Instagram Followers",
+         "type": "Default", "rate": "0.30", "min": "100", "max": "10000"},
+        {"service": 5, "name": "Instagram Followers [Slow] [Bots]", "category": "Instagram Followers",
+         "type": "Default", "rate": "0.20", "min": "100", "max": "5000"},
+        {"service": 8, "name": "YouTube Subscribers [Real]", "category": "YouTube",
+         "type": "Default", "rate": "7.00", "min": "100", "max": "5000", "refill": True},
+    ]
+
+    def setUp(self):
+        cache.clear()
+
+        class Client(FakeClient):
+            def services(inner):
+                return self.SERVICES
+
+        patcher = mock.patch.object(ApiFiveService, "client_class", Client)
+        patcher.start()
+        self.addCleanup(patcher.stop)
+
+    def test_top4_sorted_best_first(self):
+        ranked = [r for r in ApiFiveService.ranked_services("instagram") if r.naming["kind"] == "followers"]
+        self.assertEqual([r.rank for r in ranked], [1, 2, 3, 4])
+        scores = [r.quality.score for r in ranked]
+        self.assertEqual(scores, sorted(scores, reverse=True))
+        self.assertEqual(ranked[0].service.service_id, 1)
+        self.assertNotIn(4, [r.service.service_id for r in ranked])  # pior fica fora da vitrine
+        self.assertEqual(ranked[0].quality.plan.key, "premium_elite")
+
+    def test_plan_bands(self):
+        from .services.quality import plan_for
+
+        self.assertEqual([plan_for(s).key for s in (95, 80, 65, 10)], ["premium_elite", "profissional", "standard", "essencial"])
+
+    def test_real_order_history_changes_rating(self):
+        with mock.patch.object(ApiFiveService, "_history", staticmethod(lambda: {2: {"sent": 2, "total": 10}})):
+            item = next(r for r in ApiFiveService.ranked_services("instagram") if r.service.service_id == 2)
+        self.assertEqual(item.quality.criteria["avaliacoes"], 20)
+
+    def test_only_showcased_services_are_sold(self):
+        from .exceptions import ServiceNotFoundError
+
+        with self.assertRaises(ServiceNotFoundError):
+            ApiFiveService.get_ranked(4)
+
+    def test_youtube_and_linkedin_are_coming_soon(self):
+        platforms = {p["key"]: p["available"] for p in self.client.get("/api/five/platforms").json()["platforms"]}
+        self.assertEqual((platforms["youtube"], platforms["linkedin"], platforms["instagram"]), (False, False, True))
+        response = self.client.get("/api/five/services?platform=youtube").json()
+        self.assertEqual((response["available"], response["services"]), (False, []))
+        payload = {
+            "service_id": 8, "quantity": 1000, "link": "https://www.youtube.com/@canal",
+            "buyer_name": "Ana", "buyer_email": "ana@exemplo.com", "payment_method": "pix",
+        }
+        with self.settings(API_FIVE_FX=TEST_FX):
+            r = self.client.post("/api/order", data=json.dumps(payload), content_type="application/json")
+        self.assertEqual(r.status_code, 404)
 
 
 class ExchangeRateTests(TestCase):

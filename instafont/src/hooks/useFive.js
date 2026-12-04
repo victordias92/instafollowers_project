@@ -29,12 +29,15 @@ export function usePlatforms() {
 const servicesCache = new Map();
 
 /** Serviços de uma plataforma, vindos da API Five (via backend). */
-export function useServices(platform) {
+export function useServices(platform, enabled = true) {
   const [state, setState] = useState({ services: [], loading: false, error: null });
   const [nonce, setNonce] = useState(0);
 
   useEffect(() => {
-    if (!platform) return;
+    if (!platform || !enabled) {
+      setState({ services: [], loading: false, error: null });
+      return;
+    }
     const cached = servicesCache.get(platform);
     if (cached && nonce === 0) {
       setState({ services: cached, loading: false, error: null });
@@ -49,7 +52,7 @@ export function useServices(platform) {
       })
       .catch((err) => !isAbort(err) && setState({ services: [], loading: false, error: err.message }));
     return () => ctrl.abort();
-  }, [platform, nonce]);
+  }, [platform, enabled, nonce]);
 
   const reload = useCallback(() => {
     servicesCache.delete(platform);

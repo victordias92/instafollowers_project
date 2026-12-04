@@ -101,9 +101,14 @@ export default function CheckoutModal({ service, pkg: initialPkg, platform, them
             <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-white/15 ring-1 ring-white/30">
               <PlatformIcon platform={platform.key} className="h-6 w-6" />
             </span>
-            <h3 id="checkout-title" className="text-lg font-black leading-snug">
-              {service.display_name}
-            </h3>
+            <div className="min-w-0">
+              <p className="text-xs font-bold text-white/80">
+                {service.plan.emoji} Plano {service.plan.label} · Nota {service.score}/100
+              </p>
+              <h3 id="checkout-title" className="text-lg font-black leading-snug">
+                {service.display_name}
+              </h3>
+            </div>
           </div>
           <div className="mt-5 flex items-end justify-between gap-4">
             {service.packages.length > 1 ? (

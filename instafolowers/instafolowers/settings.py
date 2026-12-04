@@ -138,7 +138,7 @@ API_FIVE_SERVICES_CACHE_SECONDS = int(os.getenv("API_FIVE_SERVICES_CACHE_SECONDS
 API_FIVE_BALANCE_CACHE_SECONDS = int(os.getenv("API_FIVE_BALANCE_CACHE_SECONDS", "15"))
 # Política de preço de venda. Explicação completa em core/services/pricing.py e docs/precificacao.md.
 # Os preços da API Five vêm SEMPRE em USD:
-#   preço (R$) = (rate/1000 × quantidade) × cotação USD/BRL × (1 + margem% do nível)
+#   preço (R$) = maior entre [preço do plano de qualidade] e [custo × cotação × (1 + margem mínima)]
 API_FIVE_PROVIDER_CURRENCY = "USD"
 
 # Cotação USD -> BRL (core/services/exchange_rate.py).
@@ -157,34 +157,65 @@ API_FIVE_FX = {
 }
 
 API_FIVE_PRICING = {
+    # Margem mínima sobre o custo em R$: se o preço do plano ficar abaixo disso, vale o piso.
+    "min_margin_percent": os.getenv("API_FIVE_MIN_MARGIN_PERCENT", "50"),
     # Opcional: valor mínimo de qualquer pedido, em reais. Vazio = desligado.
     "min_order_price": os.getenv("API_FIVE_MIN_ORDER_PRICE", ""),
     # Opcional: final psicológico do preço (ex.: 0.90). Vazio = desligado (arredonda só a 2 casas).
     "price_ending": os.getenv("API_FIVE_PRICE_ENDING", ""),
-    # Nível usado quando nenhum outro casar.
-    "default_tier": "standard",
-    # Avaliados em ordem: vale o primeiro que casar.
-    "tiers": [
+}
+
+# Classificação automática de qualidade (core/services/quality.py, docs/classificacao.md).
+# Cada tipo de serviço (seguidores, curtidas...) mostra só os `top_n` melhores, do melhor ao pior.
+API_FIVE_QUALITY = {
+    "top_n": int(os.getenv("API_FIVE_QUALITY_TOP_N", "4")),
+    # Peso de cada critério na nota final (0-100). Iguais = média simples.
+    "weights": {
+        "qualidade": 1, "performance": 1, "estabilidade": 1, "recursos": 1,
+        "suporte": 1, "seguranca": 1, "avaliacoes": 1, "custo_beneficio": 1,
+    },
+    # "avaliacoes" usa o histórico real de pedidos; abaixo deste volume fica neutro.
+    "min_orders_for_rating": 5,
+    "neutral_rating": 80,
+    # Planos por faixa de nota. O preço é por 1.000 unidades (proporcional nos outros pacotes).
+    "plans": [
         {
-            "key": "premium",
-            "label": "Premium",
-            "markup_percent": os.getenv("API_FIVE_MARKUP_PREMIUM", "100"),
-            # Palavras no nome/categoria do serviço (API Five) que indicam alta qualidade.
-            "keywords": [
-                "premium", "vip", "hq", "high quality", "real", "real users", "real accounts",
-                "brazil", "brazilian", "brasil", "organic", "targeted", "non drop", "no drop",
-                "lifetime", "guaranteed",
-            ],
-            # Serviço com reposição (refill=true na API) também é tratado como premium.
-            "match_refill": True,
+            "key": "premium_elite", "label": "Premium Elite", "emoji": "💎", "min_score": 90,
+            "price_per_1000": os.getenv("API_FIVE_PLAN_PREMIUM_ELITE_PRICE", "59.90"),
+            "badges": "👑🏆💎", "stars": 5,
+            "description": "Melhor resultado encontrado. Maior qualidade e desempenho.",
         },
         {
-            "key": "standard",
-            "label": "Padrão",
-            "markup_percent": os.getenv("API_FIVE_MARKUP_STANDARD", "75"),
-            "keywords": [],
+            "key": "profissional", "label": "Profissional", "emoji": "⚡", "min_score": 75,
+            "price_per_1000": os.getenv("API_FIVE_PLAN_PROFISSIONAL_PRICE", "49.90"),
+            "badges": "⚡✅", "stars": 4,
+            "description": "Excelente qualidade. Ótimo custo-benefício.",
+        },
+        {
+            "key": "standard", "label": "Standard", "emoji": "✅", "min_score": 60,
+            "price_per_1000": os.getenv("API_FIVE_PLAN_STANDARD_PRICE", "39.90"),
+            "badges": "✅", "stars": 3,
+            "description": "Boa qualidade. Recursos equilibrados.",
+        },
+        {
+            "key": "essencial", "label": "Essencial", "emoji": "🟢", "min_score": 0,
+            "price_per_1000": os.getenv("API_FIVE_PLAN_ESSENCIAL_PRICE", "29.90"),
+            "badges": "🟢", "stars": 2,
+            "description": "Opção econômica. Recursos básicos.",
         },
     ],
+    # Palavras (inteiras) procuradas no nome/categoria que a API Five devolve.
+    "keywords": {
+        "quality_positive": [
+            "premium", "vip", "hq", "high quality", "real", "real users", "real accounts",
+            "brazil", "brazilian", "brasil", "organic", "targeted", "active",
+        ],
+        "quality_negative": ["bot", "bots", "cheap", "fake", "low quality", "spam"],
+        "speed_positive": ["instant", "fast", "super fast", "speed", "quick"],
+        "speed_negative": ["slow"],
+        "stability_positive": ["non drop", "no drop", "lifetime", "stable", "guaranteed", "auto refill"],
+        "stability_negative": ["no refill", "high drop", "drop risk"],
+    },
 }
 # Saldo do fornecedor é dado administrativo: fica oculto da loja por padrão.
 # A checagem de saldo continua acontecendo no backend em toda compra.
@@ -197,6 +228,10 @@ API_FIVE_PACKAGE_TIERS = [
 API_FIVE_SUPPORTED_TYPES = [
     t.strip() for t in os.getenv("API_FIVE_SUPPORTED_TYPES", "Default").split(",") if t.strip()
 ]
+# Plataformas desligadas aparecem na loja como "Em breve" (sem serviços e sem vendas).
+API_FIVE_DISABLED_PLATFORMS = {
+    p.strip().lower() for p in os.getenv("API_FIVE_DISABLED_PLATFORMS", "youtube,linkedin").split(",") if p.strip()
+}
 # Plataformas habilitadas. Para expandir, adicione uma entrada: a plataforma é
 # reconhecida pelas palavras-chave na categoria/nome do serviço retornado pela API.
 API_FIVE_PLATFORMS = {
@@ -204,21 +239,25 @@ API_FIVE_PLATFORMS = {
         "name": "Instagram",
         "keywords": ["instagram", "insta"],
         "domains": ["instagram.com", "instagr.am"],
+        "enabled": "instagram" not in API_FIVE_DISABLED_PLATFORMS,
     },
     "tiktok": {
         "name": "TikTok",
         "keywords": ["tiktok", "tik tok"],
         "domains": ["tiktok.com"],
+        "enabled": "tiktok" not in API_FIVE_DISABLED_PLATFORMS,
     },
     "youtube": {
         "name": "YouTube",
         "keywords": ["youtube"],
         "domains": ["youtube.com", "youtu.be"],
+        "enabled": "youtube" not in API_FIVE_DISABLED_PLATFORMS,
     },
     "linkedin": {
         "name": "LinkedIn",
         "keywords": ["linkedin"],
         "domains": ["linkedin.com", "lnkd.in"],
+        "enabled": "linkedin" not in API_FIVE_DISABLED_PLATFORMS,
     },
 }
 

@@ -2,6 +2,7 @@ import { useState } from "react";
 import PurchaseSection from "./components/purchase/PurchaseSection.jsx";
 import PlatformIcon from "./components/PlatformIcon.jsx";
 import { DECORATIVE_PLATFORMS as PLATFORMS, getTheme } from "./data/platforms.js";
+import { usePlatforms } from "./hooks/useFive.js";
 
 const BENEFITS = [
   { icon: "🤝", title: "Mais Credibilidade", text: "Usuários e marcas confiam mais em perfis que já possuem uma base sólida de seguidores." },
@@ -36,7 +37,7 @@ const TESTIMONIALS = [
 const FAQ = [
   { q: "Vocês precisam da minha senha?", a: "Nunca. Precisamos apenas do seu nome de usuário (@) ou do link público do perfil para realizar o envio com segurança." },
   { q: "Em quanto tempo recebo?", a: "A entrega começa em minutos após a confirmação do pagamento e é feita de forma gradual para parecer natural." },
-  { q: "Quais redes vocês atendem?", a: "Instagram, TikTok, YouTube e LinkedIn. Os serviços e preços são atualizados em tempo real direto do nosso fornecedor." },
+  { q: "Quais redes vocês atendem?", a: "Instagram e TikTok já estão disponíveis. YouTube e LinkedIn chegam em breve. Os serviços e preços são atualizados em tempo real." },
   { q: "Quais formas de pagamento?", a: "Pix e cartão de crédito, processados com segurança pelo Mercado Pago." },
 ];
 
@@ -50,6 +51,8 @@ const FLOATING = [
 
 export default function LandingPage() {
   const [activePlatform, setActivePlatform] = useState("instagram");
+  const { platforms: livePlatforms } = usePlatforms();
+  const isSoon = (key) => livePlatforms.find((p) => p.key === key)?.available === false;
 
   function goToPlatform(key) {
     setActivePlatform(key);
@@ -117,7 +120,7 @@ export default function LandingPage() {
             num só lugar
           </h1>
           <p className="mt-6 text-lg text-slate-300 max-w-2xl mx-auto leading-relaxed">
-            Seguidores, curtidas e visualizações para Instagram, YouTube, TikTok e LinkedIn. Mais visibilidade,
+            Seguidores, curtidas e visualizações para Instagram e TikTok — YouTube e LinkedIn em breve. Mais visibilidade,
             mais credibilidade e mais marcas olhando para você.
           </p>
 
@@ -162,7 +165,7 @@ export default function LandingPage() {
                 </span>
                 <span>
                   <span className="block font-bold text-slate-900">{p.name}</span>
-                  <span className="block text-xs text-slate-500">Ver serviços</span>
+                  <span className="block text-xs text-slate-500">{isSoon(p.key) ? "Em breve" : "Ver serviços"}</span>
                 </span>
               </button>
             ))}

@@ -18,11 +18,11 @@ from .exceptions import (
 from .fulfillment import dispatch_order_to_api_five
 from .models import Order
 from .serializers import CreateOrderInputSerializer, QuoteInputSerializer
-from .services.api_five_service import ApiFiveService, serialize_service, sort_for_store
+from .services.api_five_service import ApiFiveService, serialize_ranked
 from .services.helper_service import HelperService
 from .services.order_service import OrderService
 from .services.payment_service import PaymentService
-from .services.platform_catalog import get_platforms
+from .services.platform_catalog import get_platforms, is_platform_enabled
 from .services.pricing import PricingPolicy
 from .services.webhook_service import WebhookService
 
@@ -60,9 +60,14 @@ def _money(value):
 
 @require_GET
 def five_platforms(request):
-    """Plataformas habilitadas (configuradas em settings.API_FIVE_PLATFORMS)."""
+    """Plataformas da loja. `available: false` = "Em breve" (sem serviços e sem vendas)."""
     platforms = [
-        {"key": key, "name": cfg.get("name", key), "domains": cfg.get("domains", [])}
+        {
+            "key": key,
+            "name": cfg.get("name", key),
+            "domains": cfg.get("domains", []),
+            "available": is_platform_enabled(key),
+        }
         for key, cfg in get_platforms().items()
     ]
     return JsonResponse({"platforms": platforms})
@@ -70,26 +75,26 @@ def five_platforms(request):
 
 @require_GET
 def five_services(request):
-    """Serviços vindos da API Five, filtrados por plataforma e busca opcional."""
-    platform = (request.GET.get("platform") or "").strip().lower() or None
-    search = (request.GET.get("search") or "").strip()[:80] or None
+    """Vitrine: os 4 melhores serviços de cada tipo da plataforma, já classificados e com preço em R$."""
+    platform = (request.GET.get("platform") or "").strip().lower()
+    search = (request.GET.get("search") or "").strip()[:80].lower()
 
-    if platform and platform not in get_platforms():
+    if platform not in get_platforms():
         return JsonResponse({"message": "Plataforma não suportada."}, status=400)
+    if not is_platform_enabled(platform):
+        return JsonResponse({"services": [], "available": False})
 
     try:
-        services = ApiFiveService.list_services(platform=platform)
+        ranked = ApiFiveService.ranked_services(platform)
         # Converte USD -> BRL com uma única cotação para toda a lista.
         policy = PricingPolicy.from_settings()
     except ApiFiveError as exc:  # inclui ExchangeRateUnavailableError
         return _error_response(exc)
 
-    items = sort_for_store([serialize_service(s, policy) for s in services])
+    items = [serialize_ranked(r, policy) for r in ranked]
     if search:
-        # A busca usa o nome em português que o cliente vê na loja.
-        term = search.lower()
-        items = [i for i in items if term in i["display_name"].lower()]
-    return JsonResponse({"services": items})
+        items = [i for i in items if search in i["display_name"].lower()]
+    return JsonResponse({"services": items, "available": True})
 
 
 @require_GET
