@@ -3,6 +3,7 @@ from django.views.decorators.csrf import csrf_exempt
 from . import views
 
 urlpatterns = [
+    path('healthz', views.healthz, name='healthz'),
     path('api/order', views.CreateOrder, name='pedido'),
     path('api/five/platforms', views.five_platforms, name='five_platforms'),
     path('api/five/services', views.five_services, name='five_services'),

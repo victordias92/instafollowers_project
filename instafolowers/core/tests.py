@@ -364,3 +364,25 @@ class ExchangeRateTests(TestCase):
         ):
             response = self.client.get("/api/five/services?platform=instagram")
         self.assertEqual(response.status_code, 503)
+
+
+@override_settings(FRONTEND_URL="https://instaboost.vercel.app", BACKEND_PUBLIC_URL="https://instaboost-api.onrender.com")
+class PaymentPreferenceTests(TestCase):
+    def test_preference_has_return_pages_and_webhook(self):
+        from .services.payment_service import PaymentService
+
+        order = Order.objects.create(
+            buyer_name="Ana", buyer_email="ana@exemplo.com", payment_method="pix",
+            service_name="Seguidores", quantity=1000, price=Decimal("39.90"),
+        )
+        with mock.patch("core.services.payment_service.MercadoPagoService.create_preference") as create:
+            create.return_value = {"status": 201, "response": {}}
+            PaymentService.create_preference({"orderId": order.id})
+        data = create.call_args.args[0]
+        self.assertEqual(data["back_urls"]["success"], "https://instaboost.vercel.app/success")
+        self.assertEqual(data["auto_return"], "approved")
+        self.assertEqual(data["notification_url"], "https://instaboost-api.onrender.com/api/payment/webhook/")
+        self.assertEqual(data["items"][0]["currency_id"], "BRL")
+
+    def test_healthz(self):
+        self.assertEqual(self.client.get("/healthz").json(), {"status": "ok"})
