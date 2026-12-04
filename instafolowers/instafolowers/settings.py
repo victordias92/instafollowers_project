@@ -163,6 +163,9 @@ API_FIVE_PRICING = {
     "min_order_price": os.getenv("API_FIVE_MIN_ORDER_PRICE", ""),
     # Opcional: final psicológico do preço (ex.: 0.90). Vazio = desligado (arredonda só a 2 casas).
     "price_ending": os.getenv("API_FIVE_PRICE_ENDING", ""),
+    # Desconto progressivo no preço do plano para pacotes grandes: [quantidade mínima, % de desconto].
+    # O piso de margem continua valendo depois do desconto.
+    "volume_discounts": [[5000, 15], [10000, 25], [50000, 35], [100000, 45]],
 }
 
 # Classificação automática de qualidade (core/services/quality.py, docs/classificacao.md).
@@ -204,6 +207,16 @@ API_FIVE_QUALITY = {
             "description": "Opção econômica. Recursos básicos.",
         },
     ],
+    # Preço por 1.000 de cada plano, por tipo de serviço (pesquisa de mercado BR, dez/2026).
+    # Tipos sem entrada aqui usam o preço padrão dos planos acima (pensado para seguidores).
+    # O piso de margem (API_FIVE_MIN_MARGIN_PERCENT) continua valendo: nunca vende no prejuízo.
+    "kind_prices": {
+        # Curtidas: mercado de ~R$ 13 (pacotes grandes, mundiais) a ~R$ 70 (brasileiras) por mil
+        "likes": {"premium_elite": "39.90", "profissional": "29.90", "standard": "19.90", "essencial": "12.90"},
+        # Visualizações: mercado de ~R$ 2 a ~R$ 10 por mil
+        "views": {"premium_elite": "9.90", "profissional": "7.90", "standard": "5.90", "essencial": "3.90"},
+        "story_views": {"premium_elite": "9.90", "profissional": "7.90", "standard": "5.90", "essencial": "3.90"},
+    },
     # Palavras (inteiras) procuradas no nome/categoria que a API Five devolve.
     "keywords": {
         "quality_positive": [
@@ -224,6 +237,12 @@ API_FIVE_EXPOSE_BALANCE = os.getenv("API_FIVE_EXPOSE_BALANCE", "False").lower() 
 API_FIVE_PACKAGE_TIERS = [
     int(t) for t in os.getenv("API_FIVE_PACKAGE_TIERS", "100,500,1000,2500,5000,10000").split(",") if t.strip()
 ]
+# Pacotes por tipo: visualizações são vendidas em volume; curtidas em pacotes menores.
+API_FIVE_KIND_PACKAGE_TIERS = {
+    "views": [1000, 5000, 10000, 50000, 100000],
+    "story_views": [1000, 5000, 10000, 50000],
+    "likes": [100, 250, 500, 1000, 2500, 5000],
+}
 # Tipos de serviço que o checkout sabe atender (só link + quantidade).
 API_FIVE_SUPPORTED_TYPES = [
     t.strip() for t in os.getenv("API_FIVE_SUPPORTED_TYPES", "Default").split(",") if t.strip()

@@ -8,6 +8,7 @@ COMO O PREÇO É FORMADO (sempre no backend):
     2. custo em BRL    = custo em USD x cotação USD/BRL              (services/exchange_rate.py)
     3. preço do plano  = preço do plano por 1000 x quantidade / 1000 (plano vem da nota de qualidade,
                                                                        services/quality.py)
+                         - desconto por volume (pacotes grandes; ver "volume_discounts")
     4. piso de margem  = custo em BRL x (1 + min_margin_percent/100) -> nunca vende no prejuízo
     5. preço           = o MAIOR entre 3 e 4, arredondado a 2 casas
     6. opcionais       = preço mínimo do pedido e final ",90" (só aumentam o preço)
@@ -49,8 +50,14 @@ class PriceBreakdown:
 class PricingPolicy:
     """Calcula preços em BRL. Use `PricingPolicy.from_settings()`."""
 
-    def __init__(self, fx_rate, min_margin_percent="50", min_order_price=None, price_ending=None):
+    def __init__(self, fx_rate, min_margin_percent="50", min_order_price=None, price_ending=None, volume_discounts=None):
         self.fx_rate = Decimal(str(fx_rate))
+        # [(quantidade mínima, % de desconto)], do maior para o menor
+        self.volume_discounts = sorted(
+            ((int(q), Decimal(str(pct))) for q, pct in (volume_discounts or [])), reverse=True
+        )
+        if any(not (0 <= pct < 100) for _, pct in self.volume_discounts):
+            raise ValueError("Desconto por volume deve estar entre 0 e 99%.")
         self.min_margin = Decimal(str(min_margin_percent))
         self.min_order_price = Decimal(str(min_order_price)) if min_order_price not in (None, "") else None
         self.price_ending = Decimal(str(price_ending)) if price_ending not in (None, "") else None
@@ -70,7 +77,11 @@ class PricingPolicy:
             min_margin_percent=config.get("min_margin_percent", "50"),
             min_order_price=config.get("min_order_price"),
             price_ending=config.get("price_ending"),
+            volume_discounts=config.get("volume_discounts"),
         )
+
+    def volume_discount(self, quantity: int) -> Decimal:
+        return next((pct for min_qty, pct in self.volume_discounts if quantity >= min_qty), Decimal(0))
 
     def _apply_ending(self, price: Decimal) -> Decimal:
         """Menor valor >= price que termina em price_ending. Ex.: 13,42 -> 13,90; 13,95 -> 14,90."""
@@ -83,6 +94,7 @@ class PricingPolicy:
         usd_cost = service.rate / Decimal(1000) * quantity
         brl_cost = usd_cost * self.fx_rate                                   # conversão primeiro
         plan_price = plan.price_per_1000 * quantity / Decimal(1000)
+        plan_price *= 1 - self.volume_discount(quantity) / Decimal(100)        # desconto por volume
         floor = brl_cost * (1 + self.min_margin / Decimal(100))              # nunca no prejuízo
         price = max(plan_price, floor).quantize(CENT, rounding=ROUND_HALF_UP)
 

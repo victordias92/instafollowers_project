@@ -24,7 +24,7 @@ class OrderService:
         # Só vende o que está na vitrine (plataforma habilitada e entre os 4 melhores do tipo).
         item = ApiFiveService.get_ranked(data["service_id"])
         service = item.service
-        quantity = ApiFiveService.validate_package_quantity(service, data["quantity"])
+        quantity = ApiFiveService.validate_package_quantity(service, data["quantity"], item.naming["kind"])
 
         if not is_link_allowed(service.platform, data["link"]):
             logger.info(

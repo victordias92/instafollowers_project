@@ -24,7 +24,7 @@ Ver docs/classificacao.md.
 
 import math
 import re
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from decimal import Decimal
 
 from django.conf import settings
@@ -93,6 +93,12 @@ def get_plans() -> list[QualityPlan]:
 def plan_for(score: int, plans: list[QualityPlan] | None = None) -> QualityPlan:
     plans = plans or get_plans()
     return next((p for p in plans if score >= p.min_score), plans[-1])
+
+
+def plan_for_kind(plan: QualityPlan, kind: str) -> QualityPlan:
+    """Aplica o preço por 1.000 específico do tipo (API_FIVE_QUALITY["kind_prices"]), se houver."""
+    price = (_config().get("kind_prices", {}).get(kind) or {}).get(plan.key)
+    return replace(plan, price_per_1000=Decimal(str(price))) if price is not None else plan
 
 
 def _criteria(service: FiveServiceDTO, history: dict, cost_percentile: float) -> dict:

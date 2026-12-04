@@ -30,23 +30,43 @@ A nota final é a média ponderada dos 8 critérios. Os pesos ficam em `API_FIVE
 
 ## Planos e preços
 
-| Nota | Plano | Preço padrão por 1.000 | Selos | Variável |
-|---|---|---|---|---|
-| 90–100 | 💎 Premium Elite | R$ 59,90 | 👑🏆💎 ★★★★★ | `API_FIVE_PLAN_PREMIUM_ELITE_PRICE` |
-| 75–89 | ⚡ Profissional | R$ 49,90 | ⚡✅ ★★★★ | `API_FIVE_PLAN_PROFISSIONAL_PRICE` |
-| 60–74 | ✅ Standard | R$ 39,90 | ✅ ★★★ | `API_FIVE_PLAN_STANDARD_PRICE` |
-| 0–59 | 🟢 Essencial | R$ 29,90 | 🟢 ★★ | `API_FIVE_PLAN_ESSENCIAL_PRICE` |
+O plano vem da faixa da nota, e o preço por 1.000 depende do **tipo de serviço**
+(pesquisa de mercado no Brasil, dezembro de 2026):
 
-**Como o preço do plano é aplicado:**
-- **Proporcional à quantidade:** 500 unidades no Essencial custam R$ 14,95.
-- **Piso de margem:** se o custo do serviço (em US$ convertido para R$) mais a margem mínima
-  (`API_FIVE_MIN_MARGIN_PERCENT`, padrão 50%) passar do preço do plano, vale o piso. A loja nunca vende no prejuízo.
+| Nota | Plano | Seguidores e demais tipos | Curtidas | Visualizações (e de Stories) |
+|---|---|---|---|---|
+| 90–100 | 💎 Premium Elite | R$ 59,90 | R$ 39,90 | R$ 9,90 |
+| 75–89 | ⚡ Profissional | R$ 49,90 | R$ 29,90 | R$ 7,90 |
+| 60–74 | ✅ Standard | R$ 39,90 | R$ 19,90 | R$ 5,90 |
+| 0–59 | 🟢 Essencial | R$ 29,90 | R$ 12,90 | R$ 3,90 |
+
+**Referências de mercado usadas:**
+- **Seguidores brasileiros no Instagram:** R$ 30 a R$ 80 por mil.
+- **Curtidas:** de cerca de R$ 13 por mil (pacotes grandes, perfis mundiais) a R$ 55–70 por mil (brasileiras).
+- **Visualizações de Reels e TikTok:** de R$ 2 a R$ 10 por mil.
+
+Os preços dos seguidores (coluna padrão) mudam por variável de ambiente (`API_FIVE_PLAN_*_PRICE`). Os de curtidas e
+visualizações ficam em `API_FIVE_QUALITY["kind_prices"]` no `settings.py`. Para dar uma tabela própria a outro tipo
+(ex.: `comments`, `shares`), acrescente-o ali.
+
+**Desconto por volume** (`API_FIVE_PRICING["volume_discounts"]`), aplicado ao preço do plano, como fazem os concorrentes:
+
+| A partir de | Desconto |
+|---|---|
+| 5.000 | 15% |
+| 10.000 | 25% |
+| 50.000 | 35% |
+| 100.000 | 45% |
+
+**Pacotes por tipo** (`API_FIVE_KIND_PACKAGE_TIERS`):
+- **Visualizações:** de 1.000 a 100.000.
+- **Curtidas:** de 100 a 5.000.
+- **Demais tipos:** de 100 a 10.000.
+
+**Piso de margem:** depois do desconto, se o custo do serviço (US$ convertido para R$) mais a margem mínima
+(`API_FIVE_MIN_MARGIN_PERCENT`, padrão 50%) passar do preço, vale o piso. A loja nunca vende no prejuízo.
 
 Veja `docs/precificacao.md`.
-
-**A mesma tabela vale para todos os tipos de serviço.** Isso inclui serviços muito baratos no fornecedor,
-como visualizações e curtidas, que nos concorrentes costumam custar bem menos que R$ 29,90 por mil.
-Revise esses preços para não ficar acima do mercado.
 
 ## Destaque e exibição
 

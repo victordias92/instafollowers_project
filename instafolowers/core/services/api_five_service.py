@@ -8,7 +8,7 @@
 """
 
 import logging
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from decimal import ROUND_UP, Decimal
 
 from django.conf import settings
@@ -25,7 +25,7 @@ from ..exceptions import (
 )
 from .platform_catalog import detect_platform, get_platforms, is_platform_enabled
 from .pricing import PriceBreakdown, PricingPolicy
-from .quality import QualityResult, order_history, score_group
+from .quality import QualityResult, order_history, plan_for_kind, score_group
 from .service_naming import KIND_ORDER, humanize
 
 logger = logging.getLogger("core.api_five")
@@ -167,7 +167,10 @@ class ApiFiveService:
                 )
             )
             for rank, (service, naming) in enumerate(items[:top_n], start=1):
-                ranked.append(RankedService(service, naming, scores[service.service_id], rank))
+                result = scores[service.service_id]
+                # Mesmo plano, preço do tipo (curtidas e visualizações custam bem menos que seguidores).
+                result = replace(result, plan=plan_for_kind(result.plan, kind))
+                ranked.append(RankedService(service, naming, result, rank))
         return ranked
 
     @classmethod
@@ -199,17 +202,18 @@ class ApiFiveService:
         return quantity
 
     @staticmethod
-    def package_quantities(service: FiveServiceDTO) -> list[int]:
-        """Pacotes oferecidos na loja: as faixas configuradas que cabem no min/max do serviço."""
-        tiers = sorted(int(t) for t in _setting("API_FIVE_PACKAGE_TIERS", [100, 500, 1000, 2500, 5000, 10000]))
-        quantities = [t for t in tiers if service.min <= t <= service.max]
+    def package_quantities(service: FiveServiceDTO, kind: str | None = None) -> list[int]:
+        """Pacotes da loja: as faixas do tipo (ou as padrão) que cabem no min/max do serviço."""
+        by_kind = _setting("API_FIVE_KIND_PACKAGE_TIERS", {})
+        tiers = by_kind.get(kind) or _setting("API_FIVE_PACKAGE_TIERS", [100, 500, 1000, 2500, 5000, 10000])
+        quantities = [t for t in sorted(int(t) for t in tiers) if service.min <= t <= service.max]
         return quantities or [service.min]
 
     @classmethod
-    def validate_package_quantity(cls, service: FiveServiceDTO, quantity) -> int:
+    def validate_package_quantity(cls, service: FiveServiceDTO, quantity, kind: str | None = None) -> int:
         """Na loja só se compra um dos pacotes exibidos (regra de negócio)."""
         quantity = cls.validate_quantity(service, quantity)
-        if quantity not in cls.package_quantities(service):
+        if quantity not in cls.package_quantities(service, kind):
             raise OrderValidationError({"quantity": "Escolha um dos pacotes disponíveis."})
         return quantity
 
@@ -305,6 +309,6 @@ def serialize_ranked(item: RankedService, policy: PricingPolicy) -> dict:
         "advantages": item.quality.advantages,
         "packages": [
             {"quantity": q, "price": str(policy.price(item.service, q, plan).price)}
-            for q in ApiFiveService.package_quantities(item.service)
+            for q in ApiFiveService.package_quantities(item.service, item.naming["kind"])
         ],
     }

@@ -233,6 +233,11 @@ class PricingPolicyTests(TestCase):
         self.assertEqual(policy.price(self._service(rate="1"), 100, self._plan("29.90")).price, Decimal("9.90"))
         self.assertEqual(policy.price(self._service(rate="1"), 500, self._plan("29.90")).price, Decimal("15.90"))  # 14,95 -> 15,90
 
+    def test_volume_discount_applies_to_plan_price(self):
+        policy = self._policy(volume_discounts=[[5000, 15], [10000, 25]])
+        self.assertEqual(policy.price(self._service(rate="0.01"), 5000, self._plan("29.90")).price, Decimal("127.08"))
+        self.assertEqual(policy.price(self._service(rate="0.01"), 10000, self._plan("29.90")).price, Decimal("224.25"))
+
     def test_rejects_negative_margin(self):
         with self.assertRaises(ValueError):
             self._policy(min_margin_percent="-10")
@@ -275,6 +280,14 @@ class QualityRankingTests(TestCase):
         self.assertEqual(ranked[0].service.service_id, 1)
         self.assertNotIn(4, [r.service.service_id for r in ranked])  # pior fica fora da vitrine
         self.assertEqual(ranked[0].quality.plan.key, "premium_elite")
+
+    def test_likes_and_views_use_their_own_price_table(self):
+        from .services.quality import plan_for, plan_for_kind
+
+        essencial = plan_for(10)
+        self.assertEqual(plan_for_kind(essencial, "likes").price_per_1000, Decimal("12.90"))
+        self.assertEqual(plan_for_kind(essencial, "views").price_per_1000, Decimal("3.90"))
+        self.assertEqual(plan_for_kind(essencial, "followers").price_per_1000, Decimal("29.90"))
 
     def test_plan_bands(self):
         from .services.quality import plan_for

@@ -13,7 +13,8 @@ Código:
 ```
 1. custo em USD    = (rate / 1000) × quantidade             rate = preço da API Five por 1000
 2. custo em BRL    = custo em USD × cotação USD/BRL         conversão SEMPRE primeiro
-3. preço do plano  = preço do plano por 1000 × quantidade / 1000
+3. preço do plano  = preço do plano por 1000 (do tipo de serviço) × quantidade / 1000
+                     − desconto por volume (5 mil: 15%, 10 mil: 25%, 50 mil: 35%, 100 mil: 45%)
                      (o plano vem da nota de qualidade: ver docs/classificacao.md)
 4. piso de margem  = custo em BRL × (1 + margem mínima%)    nunca vende no prejuízo
 5. preço           = o MAIOR entre 3 e 4, com 2 casas decimais (meio para cima)
@@ -31,7 +32,7 @@ Código:
 
 | Variável | Padrão | Para que serve |
 |---|---|---|
-| `API_FIVE_PLAN_PREMIUM_ELITE_PRICE` | `59.90` | Preço por 1.000 do plano Premium Elite (nota 90–100) |
+| `API_FIVE_PLAN_PREMIUM_ELITE_PRICE` | `59.90` | Preço por 1.000 do plano Premium Elite (nota 90–100) para seguidores e tipos sem tabela própria. Curtidas e visualizações têm tabela própria em `API_FIVE_QUALITY["kind_prices"]` |
 | `API_FIVE_PLAN_PROFISSIONAL_PRICE` | `49.90` | Plano Profissional (75–89) |
 | `API_FIVE_PLAN_STANDARD_PRICE` | `39.90` | Plano Standard (60–74) |
 | `API_FIVE_PLAN_ESSENCIAL_PRICE` | `29.90` | Plano Essencial (0–59) |
