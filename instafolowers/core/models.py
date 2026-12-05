@@ -55,6 +55,8 @@ class Order(models.Model):
     provider_order_id = models.CharField(max_length=64, blank=True, null=True)
     fulfillment_status = models.CharField(max_length=20, choices=FULFILLMENT_CHOICES, default=FULFILLMENT_PENDING)
     fulfillment_error = models.TextField(blank=True, null=True)
+    fulfillment_attempts = models.PositiveSmallIntegerField(default=0)
+    last_fulfillment_attempt_at = models.DateTimeField(blank=True, null=True)
 
     # Controle interno
     processed = models.BooleanField(default=False)
@@ -63,3 +65,14 @@ class Order(models.Model):
 
     def __str__(self):
         return f"Order {self.id} - {self.service_name or self.package} - {self.payment_status}"
+
+
+class SystemAlert(models.Model):
+    """Controle dos avisos enviados (Telegram), para não repetir o mesmo alerta a cada execução."""
+
+    key = models.CharField(max_length=100, unique=True)
+    active = models.BooleanField(default=True)
+    last_sent_at = models.DateTimeField()
+
+    def __str__(self):
+        return f"{self.key} ({'ativo' if self.active else 'resolvido'})"

@@ -1,8 +1,34 @@
-# Blueprint do Render: PostgreSQL + backend Django (InstaBoost).
-# O frontend (instafont/) fica na Vercel. Guia completo: docs/deploy.md
+# Blueprint do Render: PostgreSQL + backend Django + monitor agendado (InstaBoost).
+# O frontend (instafont/) fica na Vercel. Guias: docs/deploy.md e docs/alertas.md
 #
 # ATENÇÃO: name, databaseName, user, region e postgresMajorVersion do banco NÃO podem
 # mudar depois de criados (mudar = banco novo e migração de dados).
+
+# Variáveis usadas pelo backend e pela tarefa agendada (preencha os segredos no painel).
+envVarGroups:
+  - name: instaboost-shared
+    envVars:
+      - key: PYTHON_VERSION
+        value: "3.12.8"         # Django 6 exige Python 3.12+
+      - key: DJANGO_DEBUG
+        value: "False"
+      - key: API_FIVE_KEY
+        sync: false
+      - key: MP_ACCESS_TOKEN
+        sync: false
+      - key: API_FIVE_FX_MODE
+        value: fixed
+      - key: API_FIVE_USD_BRL_RATE
+        sync: false
+      - key: API_FIVE_DISABLED_PLATFORMS
+        value: youtube,linkedin
+      # Alertas no Telegram (docs/alertas.md)
+      - key: TELEGRAM_BOT_TOKEN
+        sync: false
+      - key: TELEGRAM_CHAT_ID
+        sync: false
+      - key: API_FIVE_LOW_BALANCE_ALERT
+        value: "20"             # USD
 
 databases:
   - name: instaboost-db
@@ -35,10 +61,7 @@ services:
         - requirements.txt
         - render.yaml
     envVars:
-      - key: PYTHON_VERSION
-        value: "3.12.8"         # Django 6 exige Python 3.12+
-      - key: DJANGO_DEBUG
-        value: "False"
+      - fromGroup: instaboost-shared
       - key: DJANGO_SECRET_KEY
         generateValue: true
       - key: DATABASE_URL
@@ -48,15 +71,26 @@ services:
       # URL do frontend na Vercel (ex.: https://instaboost.vercel.app). Preencha no painel.
       - key: FRONTEND_URL
         sync: false
-      # Segredos: preencha no painel do Render (nunca no repositório)
-      - key: API_FIVE_KEY
-        sync: false
-      - key: MP_ACCESS_TOKEN
-        sync: false
-      # Cotação USD -> BRL (ou API_FIVE_FX_MODE=auto)
-      - key: API_FIVE_FX_MODE
-        value: fixed
-      - key: API_FIVE_USD_BRL_RATE
-        sync: false
-      - key: API_FIVE_DISABLED_PLATFORMS
-        value: youtube,linkedin
+
+  # Monitor: saldo baixo, reenvio automático de pedidos e alertas no Telegram (a cada 15 min).
+  - type: cron
+    name: instaboost-monitor
+    runtime: python
+    region: virginia
+    plan: starter
+    schedule: "*/15 * * * *"
+    buildCommand: pip install -r requirements.txt
+    startCommand: python instafolowers/manage.py monitor_api_five
+    buildFilter:
+      paths:
+        - instafolowers/**
+        - requirements.txt
+        - render.yaml
+    envVars:
+      - fromGroup: instaboost-shared
+      - key: DJANGO_SECRET_KEY
+        generateValue: true
+      - key: DATABASE_URL
+        fromDatabase:
+          name: instaboost-db
+          property: connectionString
