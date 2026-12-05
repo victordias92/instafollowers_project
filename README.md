@@ -57,6 +57,10 @@ cp .env.example .env               # preencha as chaves e a cotação USD/BRL
 cd instafolowers
 python manage.py migrate
 python manage.py runserver
+🚀 Deploy
+Backend + PostgreSQL no Render (render.yaml) e frontend na Vercel (instafont/vercel.json).
+Passo a passo em docs/deploy.md.
+
 🔒 Segurança
 
 Todas as transações são processadas pelo backend, garantindo maior segurança no tratamento de pagamentos e dados sensíveis dos usuários.

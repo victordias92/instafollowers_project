@@ -27,3 +27,13 @@ mercadopago>=2.3,<3
 
 # Carrega o arquivo .env (usado em manage.py)
 python-dotenv>=1.0,<2
+
+# --- Produção (Render) ---
+# Servidor de aplicação (o runserver do Django não é para produção)
+gunicorn>=23,<24
+# Lê DATABASE_URL (PostgreSQL do Render); sem ela, usa SQLite local
+dj-database-url>=2.3,<4
+# Driver do PostgreSQL
+psycopg[binary]>=3.2,<4
+# Serve os arquivos estáticos (admin do Django) sem servidor extra
+whitenoise>=6.9,<7

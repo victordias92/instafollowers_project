@@ -10,6 +10,10 @@ export default function PaymentResultLayout({ icon, title, description, tone = "
       ring: "bg-amber-100 text-amber-600",
       button: "bg-indigo-600 hover:bg-indigo-700",
     },
+    failure: {
+      ring: "bg-rose-100 text-rose-600",
+      button: "bg-indigo-600 hover:bg-indigo-700",
+    },
   };
 
   const styles = tones[tone] || tones.pending;

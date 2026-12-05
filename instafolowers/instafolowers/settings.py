@@ -31,10 +31,38 @@ if not SECRET_KEY:
 
 MERCADO_PAGO_ACCESS_TOKEN = os.getenv("MP_ACCESS_TOKEN", "")
 
-ALLOWED_HOSTS = ["127.0.0.1",
-    "localhost",
-    "grumpily-staple-endanger.ngrok-free.dev"]
-CORS_ALLOW_ALL_ORIGINS = True
+def _env_list(name, default=""):
+    return [v.strip() for v in os.getenv(name, default).split(",") if v.strip()]
+
+
+# Hosts aceitos pelo Django. O Render informa o domínio do serviço em RENDER_EXTERNAL_HOSTNAME.
+ALLOWED_HOSTS = _env_list("DJANGO_ALLOWED_HOSTS", "127.0.0.1,localhost")
+if os.getenv("RENDER_EXTERNAL_HOSTNAME"):
+    ALLOWED_HOSTS.append(os.getenv("RENDER_EXTERNAL_HOSTNAME"))
+
+# URL pública do frontend (Vercel). Pode ter várias, separadas por vírgula; a primeira é a principal,
+# usada nas páginas de retorno do Mercado Pago.
+FRONTEND_URLS = [u.rstrip("/") for u in _env_list("FRONTEND_URL", "http://localhost:5173")]
+FRONTEND_URL = FRONTEND_URLS[0]
+# URL pública deste backend (o Render define RENDER_EXTERNAL_URL). Usada no webhook do Mercado Pago.
+BACKEND_PUBLIC_URL = (os.getenv("BACKEND_PUBLIC_URL") or os.getenv("RENDER_EXTERNAL_URL") or "").rstrip("/")
+
+# CORS: só o frontend pode chamar a API pelo navegador. Em desenvolvimento, qualquer origem.
+CORS_ALLOW_ALL_ORIGINS = DEBUG
+CORS_ALLOWED_ORIGINS = FRONTEND_URLS
+# Opcional: libera os previews da Vercel, ex.: ^https://instaboost-.*\.vercel\.app$
+CORS_ALLOWED_ORIGIN_REGEXES = _env_list("CORS_ALLOWED_ORIGIN_REGEXES")
+CSRF_TRUSTED_ORIGINS = FRONTEND_URLS + ([BACKEND_PUBLIC_URL] if BACKEND_PUBLIC_URL else [])
+
+# HTTPS em produção (o Render termina o TLS no proxy e avisa via X-Forwarded-Proto).
+if not DEBUG:
+    SECURE_PROXY_SSL_HEADER = ("HTTP_X_FORWARDED_PROTO", "https")
+    SECURE_SSL_REDIRECT = True
+    SECURE_REDIRECT_EXEMPT = [r"^healthz$"]
+    SESSION_COOKIE_SECURE = True
+    CSRF_COOKIE_SECURE = True
+    SECURE_HSTS_SECONDS = int(os.getenv("SECURE_HSTS_SECONDS", "3600"))
+    SECURE_CONTENT_TYPE_NOSNIFF = True
 
 
 # Application definition
@@ -53,6 +81,7 @@ INSTALLED_APPS = [
 
 MIDDLEWARE = [
     'django.middleware.security.SecurityMiddleware',
+    'whitenoise.middleware.WhiteNoiseMiddleware',
     'django.contrib.sessions.middleware.SessionMiddleware',
     'corsheaders.middleware.CorsMiddleware',
     'django.middleware.common.CommonMiddleware',
@@ -85,12 +114,18 @@ WSGI_APPLICATION = 'instafolowers.wsgi.application'
 # Database
 # https://docs.djangoproject.com/en/6.0/ref/settings/#databases
 
+# Produção (Render): PostgreSQL via DATABASE_URL. Sem a variável, usa SQLite local (desenvolvimento).
+import dj_database_url  # noqa: E402
+
 DATABASES = {
-    'default': {
-        'ENGINE': 'django.db.backends.sqlite3',
-        'NAME': BASE_DIR / 'db.sqlite3',
-    }
+    "default": dj_database_url.config(
+        default=f"sqlite:///{BASE_DIR / 'db.sqlite3'}",
+        conn_max_age=600,
+        conn_health_checks=True,
+    )
 }
+if not DEBUG and DATABASES["default"]["ENGINE"].endswith("sqlite3"):
+    raise RuntimeError("Em produção defina DATABASE_URL (PostgreSQL). O disco do Render é apagado a cada deploy.")
 
 
 # Password validation
@@ -129,6 +164,12 @@ USE_TZ = True
 
 STATIC_URL = '/static/'
 STATICFILES_DIRS = [BASE_DIR / 'core' / 'static']
+# collectstatic junta tudo aqui; o WhiteNoise serve os arquivos (admin do Django) sem servidor extra.
+STATIC_ROOT = BASE_DIR / 'staticfiles'
+STORAGES = {
+    "default": {"BACKEND": "django.core.files.storage.FileSystemStorage"},
+    "staticfiles": {"BACKEND": "whitenoise.storage.CompressedManifestStaticFilesStorage"},
+}
 
 # ---------------------------------------------------------------- API Five
 API_FIVE_KEY = os.getenv("API_FIVE_KEY", "")

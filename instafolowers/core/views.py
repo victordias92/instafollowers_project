@@ -281,5 +281,18 @@ def pending(request):
     return render(request, "pending.html")
 
 
+def healthz(request):
+    """Verificação de saúde do Render: confirma que o Django responde e o banco conecta."""
+    from django.db import connection
+
+    try:
+        with connection.cursor() as cursor:
+            cursor.execute("SELECT 1")
+    except Exception:
+        logger.exception("healthz.database_unavailable")
+        return JsonResponse({"status": "error"}, status=503)
+    return JsonResponse({"status": "ok"})
+
+
 def home(request):
     return render(request, "index.html")

@@ -1,0 +1,62 @@
+# Blueprint do Render: PostgreSQL + backend Django (InstaBoost).
+# O frontend (instafont/) fica na Vercel. Guia completo: docs/deploy.md
+#
+# ATENÇÃO: name, databaseName, user, region e postgresMajorVersion do banco NÃO podem
+# mudar depois de criados (mudar = banco novo e migração de dados).
+
+databases:
+  - name: instaboost-db
+    databaseName: instaboost
+    user: instaboost
+    region: virginia            # região do Render mais próxima do Brasil
+    postgresMajorVersion: "17"
+    plan: basic-256mb           # pago e permanente; o gratuito expira e não serve para produção
+    ipAllowList: []             # só acessível pela rede interna do Render
+
+services:
+  - type: web
+    name: instaboost-api
+    runtime: python
+    region: virginia            # mesma região do banco
+    plan: starter               # o gratuito "dorme" e atrasa o webhook do Mercado Pago
+    buildCommand: >-
+      pip install -r requirements.txt &&
+      python instafolowers/manage.py collectstatic --noinput
+    preDeployCommand: python instafolowers/manage.py migrate --noinput
+    startCommand: >-
+      cd instafolowers &&
+      gunicorn instafolowers.wsgi:application --bind 0.0.0.0:$PORT --workers 2 --timeout 60
+    healthCheckPath: /healthz
+    autoDeployTrigger: commit
+    # Só faz deploy quando muda o backend (mudanças no frontend vão para a Vercel)
+    buildFilter:
+      paths:
+        - instafolowers/**
+        - requirements.txt
+        - render.yaml
+    envVars:
+      - key: PYTHON_VERSION
+        value: "3.12.8"         # Django 6 exige Python 3.12+
+      - key: DJANGO_DEBUG
+        value: "False"
+      - key: DJANGO_SECRET_KEY
+        generateValue: true
+      - key: DATABASE_URL
+        fromDatabase:
+          name: instaboost-db
+          property: connectionString
+      # URL do frontend na Vercel (ex.: https://instaboost.vercel.app). Preencha no painel.
+      - key: FRONTEND_URL
+        sync: false
+      # Segredos: preencha no painel do Render (nunca no repositório)
+      - key: API_FIVE_KEY
+        sync: false
+      - key: MP_ACCESS_TOKEN
+        sync: false
+      # Cotação USD -> BRL (ou API_FIVE_FX_MODE=auto)
+      - key: API_FIVE_FX_MODE
+        value: fixed
+      - key: API_FIVE_USD_BRL_RATE
+        sync: false
+      - key: API_FIVE_DISABLED_PLATFORMS
+        value: youtube,linkedin
