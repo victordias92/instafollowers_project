@@ -386,3 +386,111 @@ class PaymentPreferenceTests(TestCase):
 
     def test_healthz(self):
         self.assertEqual(self.client.get("/healthz").json(), {"status": "ok"})
+
+
+@override_settings(
+    TELEGRAM_BOT_TOKEN="123:abc", TELEGRAM_CHAT_ID="42",
+    API_FIVE_FX=TEST_FX, API_FIVE_PRICING=TEST_PRICING, API_FIVE_QUALITY=TEST_QUALITY,
+    API_FIVE_ALERTS={"low_balance_threshold": "20", "repeat_hours": 6, "max_attempts": 2, "stuck_after_minutes": 10},
+)
+class AlertsAndRetryTests(TestCase):
+    """Telegram: saldo baixo, venda bloqueada, pedido sem envio e reenvio automático."""
+
+    def setUp(self):
+        cache.clear()
+        FakeClient.balance_value = "10.00"
+        FakeClient.orders = []
+        patcher = mock.patch.object(ApiFiveService, "client_class", FakeClient)
+        patcher.start()
+        self.addCleanup(patcher.stop)
+        sender = mock.patch("core.services.notifier.requests.post")
+        self.post = sender.start()
+        self.post.return_value = mock.Mock(status_code=200, json=lambda: {"ok": True})
+        self.addCleanup(sender.stop)
+
+    def messages(self):
+        return [c.kwargs["data"]["text"] for c in self.post.call_args_list]
+
+    def _paid_order(self, **extra):
+        return Order.objects.create(
+            buyer_name="Ana", buyer_email="ana@exemplo.com", payment_method="pix", link="https://instagram.com/a",
+            service_id=101, service_name="Seguidores", quantity=1000, price=Decimal("40.00"),
+            provider_cost=Decimal("2.50"), payment_status="paid", **extra,
+        )
+
+    def test_low_balance_alert_is_sent_once_and_cleared(self):
+        from .services import monitor
+
+        monitor.run()
+        monitor.run()
+        low = [m for m in self.messages() if "Saldo baixo" in m]
+        self.assertEqual(len(low), 1)  # não repete antes de repeat_hours
+
+        FakeClient.balance_value = "100.00"
+        cache.clear()
+        monitor.run()
+        self.assertTrue(any("normalizado" in m for m in self.messages()))
+
+    def test_failed_order_alerts_and_is_retried_after_recharge(self):
+        from .fulfillment import dispatch_order_to_api_five
+        from .services import monitor
+
+        order = self._paid_order()
+        FakeClient.balance_value = "1.00"
+        dispatch_order_to_api_five(order.id)
+        order.refresh_from_db()
+        self.assertEqual(order.fulfillment_status, Order.FULFILLMENT_FAILED)
+        self.assertTrue(any("NÃO enviado" in m and f"#{order.id}" in m for m in self.messages()))
+
+        monitor.run()  # ainda sem saldo: não tenta de novo
+        order.refresh_from_db()
+        self.assertEqual(order.fulfillment_attempts, 1)
+
+        FakeClient.balance_value = "100.00"
+        cache.clear()
+        monitor.run()  # recarregou: reenvia sozinho
+        order.refresh_from_db()
+        self.assertEqual(order.fulfillment_status, Order.FULFILLMENT_SENT)
+        self.assertTrue(any("enviado</b> ao fornecedor" in m for m in self.messages()))
+
+    def test_gives_up_after_max_attempts_for_other_errors(self):
+        from .fulfillment import dispatch_order_to_api_five
+        from .services import monitor
+
+        order = self._paid_order(service_id=999999)  # serviço que não existe mais na API
+        FakeClient.balance_value = "100.00"
+        dispatch_order_to_api_five(order.id)
+        monitor.run()
+        monitor.run()  # já atingiu max_attempts=2: não tenta mais
+        order.refresh_from_db()
+        self.assertEqual(order.fulfillment_attempts, 2)
+        self.assertTrue(any("desistiu" in m for m in self.messages()))
+
+    def test_blocked_sale_alert(self):
+        FakeClient.balance_value = "0.10"
+        payload = {
+            "service_id": 101, "quantity": 1000, "link": "https://www.instagram.com/perfil",
+            "buyer_name": "Ana", "buyer_email": "ana@exemplo.com", "payment_method": "pix",
+        }
+        response = self.client.post("/api/order", data=json.dumps(payload), content_type="application/json")
+        self.assertEqual(response.status_code, 409)
+        self.assertTrue(any("Venda bloqueada" in m for m in self.messages()))
+
+    def test_telegram_failure_never_breaks_the_flow(self):
+        import requests
+
+        from .fulfillment import dispatch_order_to_api_five
+
+        self.post.side_effect = requests.ConnectionError()
+        FakeClient.balance_value = "1.00"  # falha no envio + Telegram fora do ar
+        failed = dispatch_order_to_api_five(self._paid_order().id)
+        self.assertEqual(failed.fulfillment_status, Order.FULFILLMENT_FAILED)
+        FakeClient.balance_value = "100.00"
+        cache.clear()
+        sent = dispatch_order_to_api_five(self._paid_order().id)
+        self.assertEqual(sent.fulfillment_status, Order.FULFILLMENT_SENT)
+
+    def test_messages_escape_html(self):
+        from .services import notifier
+
+        self.assertEqual(notifier.escape("<b>x</b> & y"), "&lt;b&gt;x&lt;/b&gt; &amp; y")

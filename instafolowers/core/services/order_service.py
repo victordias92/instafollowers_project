@@ -1,7 +1,9 @@
 import logging
+from datetime import timedelta
 
-from ..exceptions import OrderValidationError
+from ..exceptions import InsufficientBalanceError, OrderValidationError
 from ..models import Order
+from . import notifier
 from .api_five_service import ApiFiveService
 from .platform_catalog import is_link_allowed
 
@@ -34,7 +36,18 @@ class OrderService:
             raise OrderValidationError({"link": f"Informe um link válido do {service.platform.capitalize()}."})
 
         pricing = ApiFiveService.price_breakdown(item, quantity)
-        ApiFiveService.ensure_balance(pricing.provider_cost)
+        try:
+            ApiFiveService.ensure_balance(pricing.provider_cost)
+        except InsufficientBalanceError:
+            # Venda perdida por falta de saldo: avisa a equipe (no máximo 1x por hora).
+            notifier.notify_once(
+                "sale_blocked_balance",
+                "🚫 <b>Venda bloqueada por falta de saldo na API Five</b>\n"
+                f"Um cliente tentou comprar {quantity} un. de {notifier.escape(item.naming['display_name'])} "
+                f"(R$ {pricing.price}). Recarregue o saldo.",
+                repeat_after=timedelta(hours=1),
+            )
+            raise
 
         order = Order.objects.create(
             buyer_name=data["buyer_name"],

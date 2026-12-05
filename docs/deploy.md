@@ -15,7 +15,9 @@ Cliente ──► Vercel (React, instafont/) ──► Render (Django, instafolo
 1. **Antes de tudo:** gere chaves novas da API Five e do Mercado Pago. As antigas estão no histórico público do Git.
 2. **Crie o Blueprint:** no painel do Render, vá em **New → Blueprint**, escolha o repositório e a branch. O Render lê o `render.yaml` e cria:
    - `instaboost-db`: PostgreSQL `basic-256mb`, região Virginia, acessível só pela rede interna do Render;
-   - `instaboost-api`: Django no plano `starter`.
+   - `instaboost-api`: Django no plano `starter`;
+   - `instaboost-monitor`: tarefa agendada a cada 15 min, com alertas no Telegram e reenvio automático (veja `docs/alertas.md`);
+   - grupo de variáveis `instaboost-shared`, com os segredos usados pelo backend e pelo monitor.
 3. **Preencha os segredos** que o Render pedir (campos `sync: false`):
 
    | Variável | Valor |
@@ -24,6 +26,7 @@ Cliente ──► Vercel (React, instafont/) ──► Render (Django, instafolo
    | `API_FIVE_KEY` | chave **nova** da API Five |
    | `MP_ACCESS_TOKEN` | token **novo** de produção do Mercado Pago |
    | `API_FIVE_USD_BRL_RATE` | cotação do dólar, ex.: `5.65` |
+   | `TELEGRAM_BOT_TOKEN` / `TELEGRAM_CHAT_ID` | bot dos alertas (`docs/alertas.md`) |
 
    O `DJANGO_SECRET_KEY` é gerado pelo Render, e o `DATABASE_URL` é ligado ao banco automaticamente.
 4. **Primeiro deploy:**

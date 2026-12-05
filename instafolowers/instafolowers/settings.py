@@ -321,6 +321,22 @@ API_FIVE_PLATFORMS = {
     },
 }
 
+# ---------------------------------------------------------------- Alertas (Telegram)
+# Passo a passo em docs/alertas.md. Sem token/chat os avisos são só registrados em log.
+TELEGRAM_BOT_TOKEN = os.getenv("TELEGRAM_BOT_TOKEN", "")
+TELEGRAM_CHAT_ID = os.getenv("TELEGRAM_CHAT_ID", "")
+
+API_FIVE_ALERTS = {
+    # Avisa quando o saldo da API Five (em USD) ficar abaixo deste valor.
+    "low_balance_threshold": os.getenv("API_FIVE_LOW_BALANCE_ALERT", "20"),
+    # Repete o aviso de saldo baixo a cada N horas enquanto não for resolvido.
+    "repeat_hours": int(os.getenv("API_FIVE_ALERT_REPEAT_HOURS", "6")),
+    # Tentativas automáticas para pedidos pagos que falharam por outro motivo que não saldo.
+    "max_attempts": int(os.getenv("API_FIVE_MAX_FULFILLMENT_ATTEMPTS", "5")),
+    # Pedido pago ainda "pendente" após N minutos é considerado travado e reenviado.
+    "stuck_after_minutes": int(os.getenv("API_FIVE_STUCK_AFTER_MINUTES", "10")),
+}
+
 CACHES = {
     "default": {
         "BACKEND": "django.core.cache.backends.locmem.LocMemCache",
